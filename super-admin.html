@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Companies — Super Admin</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏢</text></svg>">
+    <meta name="theme-color" content="#4f46e5">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script src="common.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f9fafb; }
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="text-gray-800 h-screen flex flex-col">
+
+    <header id="global-header"></header>
+
+    <div class="flex-1 overflow-y-auto pb-20 fade-in">
+        <main class="max-w-4xl mx-auto mt-8 px-4 space-y-6">
+            <div>
+                <h2 class="text-2xl font-bold text-gray-900 tracking-tight">Manage Companies (Directory)</h2>
+                <p class="text-sm text-gray-500 mt-1">Onboard companies, track invite acceptance, and activate/disable workspaces. Company financial data remains private.</p>
+            </div>
+
+            <!-- Onboard Company Card -->
+            <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 space-y-4">
+                <h3 class="text-base font-bold text-gray-800">Onboard New Company & Admin</h3>
+                <form onsubmit="handleCreateCompanyInvite(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Company Name *</label>
+                        <input type="text" id="sa-company-name" required placeholder="e.g. Sri Lakshmi Chits" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Admin Full Name *</label>
+                        <input type="text" id="sa-admin-name" required placeholder="e.g. Rajesh Kumar" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Admin Email *</label>
+                        <input type="email" id="sa-admin-email" required placeholder="admin@company.com" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl text-sm shadow-sm">Generate Company Admin Invite Link</button>
+                    </div>
+                </form>
+
+                <div id="sa-invite-result" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+                    <p class="text-xs font-bold text-emerald-800 uppercase mb-1">One-Time Admin Invite Link Ready</p>
+                    <input type="text" id="sa-invite-link-input" readonly class="w-full bg-white border border-emerald-200 rounded-lg p-2 text-xs text-gray-700 mb-3">
+                    <div class="flex gap-2">
+                        <button type="button" onclick="window.copyInviteLink('sa-invite-link-input')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2.5 px-3 rounded-lg">📋 Copy Link</button>
+                        <button type="button" onclick="window.shareInviteWhatsApp('sa-invite-link-input', 'Company Admin')" class="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs font-bold py-2.5 px-3 rounded-lg">💬 Share on WhatsApp</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Registered Companies List -->
+            <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-gray-500">Registered Companies & Invite Tracking</h3>
+                    <span id="sa-company-count" class="text-xs font-bold bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">0</span>
+                </div>
+                <div id="sa-companies-list" class="space-y-3">
+                    <p class="text-sm text-gray-400">Loading directory...</p>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        window.requireAuth({
+            page: 'super-admin',
+            allowRoles: ['super_admin'],
+            onReady: async () => {
+                await loadCompanies();
+            }
+        });
+
+        async function loadCompanies() {
+            const listEl = document.getElementById('sa-companies-list');
+            try {
+                const [compSnap, invSnap] = await Promise.all([
+                    window.db.collection('companies').get(),
+                    window.db.collection('invites').where('role', '==', 'admin').get()
+                ]);
+                const invitesByCompany = {};
+                invSnap.docs.forEach(d => {
+                    const inv = { code: d.id, ...d.data() };
+                    invitesByCompany[inv.companyId] = inv;
+                });
+
+                document.getElementById('sa-company-count').innerText = `${compSnap.size} Companies`;
+                if (compSnap.empty) { listEl.innerHTML = '<p class="text-sm text-gray-400">No companies onboarded yet.</p>'; return; }
+
+                listEl.innerHTML = compSnap.docs.map(d => {
+                    const c = d.data();
+                    const inv = invitesByCompany[d.id];
+                    const isActive = (c.status || 'Active') === 'Active';
+                    const inviteBadge = !inv
+                        ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800">Owner Workspace</span>'
+                        : inv.used
+                            ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">Invite Accepted (${window.formatShortDate(inv.usedAt)})</span>`
+                            : '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">Invite Pending</span>';
+                    const pendingUrl = (inv && !inv.used) ? window.buildInviteUrl(inv.code) : '';
+
+                    return `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-gray-50 border border-gray-200 rounded-xl">
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <p class="font-bold text-gray-900">${c.name}</p>
+                                ${inviteBadge}
+                            </div>
+                            <p class="text-xs text-gray-500 mt-1">Admin: <strong>${window.getActorLabel(c.adminName, c.adminEmail)}</strong> · Created: ${window.formatShortDate(c.createdAt)}</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            ${pendingUrl ? `
+                                <button onclick="window.copyTextValue('${pendingUrl}')" class="px-2.5 py-1.5 text-xs font-bold bg-white border border-gray-300 hover:bg-gray-100 rounded-lg">📋 Copy Link</button>
+                                <button onclick="window.shareInviteUrlWhatsApp('${pendingUrl}', 'Company Admin')" class="px-2.5 py-1.5 text-xs font-bold bg-green-600 text-white hover:bg-green-700 rounded-lg">💬 WA</button>
+                            ` : ''}
+                            <span class="px-2.5 py-1 rounded-md text-[10px] font-bold uppercase ${isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}">${c.status || 'Active'}</span>
+                            <button onclick="toggleCompanyStatus('${d.id}', '${isActive ? 'Disabled' : 'Active'}')" class="px-3 py-1.5 text-xs font-bold bg-white border border-gray-300 hover:bg-gray-100 rounded-lg">${isActive ? 'Disable' : 'Activate'}</button>
+                            ${d.id !== window.userProfile?.companyId ? `<button onclick="deleteCompany('${d.id}', '${String(c.name || '').replace(/'/g, "\'")}')" class="px-3 py-1.5 text-xs font-bold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 rounded-lg">Delete</button>` : ''}
+                        </div>
+                    </div>`;
+                }).join('');
+            } catch (e) { listEl.innerHTML = '<p class="text-sm text-red-500">Failed to load companies.</p>'; }
+        }
+
+        async function toggleCompanyStatus(companyId, newStatus) {
+            try {
+                await window.db.collection('companies').doc(companyId).update({ status: newStatus });
+                await loadCompanies();
+            } catch (e) { window.showModal("Error", e.message); }
+        }
+
+        function deleteCompany(companyId, companyName) {
+            window.showModal(
+                "Delete Company?",
+                `Are you sure you want to delete "${companyName}" and its invites from the directory?\n\nNote: If you want to reuse the exact same email address for testing, also remove that user from Firebase Console → Authentication → Users.`,
+                true,
+                async () => {
+                    try {
+                        // Delete all invites linked to this company
+                        const invSnap = await window.db.collection('invites').where('companyId', '==', companyId).get();
+                        const deletes = invSnap.docs.map(doc => doc.ref.delete());
+                        await Promise.all(deletes);
+
+                        // Delete the company directory document
+                        await window.db.collection('companies').doc(companyId).delete();
+                        await loadCompanies();
+                    } catch (e) {
+                        window.showModal("Error", "Failed to delete company: " + e.message);
+                    }
+                },
+                true
+            );
+        }
+
+        async function handleCreateCompanyInvite(e) {
+            e.preventDefault();
+            const companyName = document.getElementById('sa-company-name').value.trim();
+            const adminName = document.getElementById('sa-admin-name').value.trim();
+            const adminEmail = document.getElementById('sa-admin-email').value.trim().toLowerCase();
+            const companyId = `comp-${Date.now()}`;
+            const inviteCode = Math.random().toString(36).substring(2, 10).toUpperCase();
+            try {
+                await window.db.collection('companies').doc(companyId).set({
+                    name: companyName, adminName, adminEmail, status: 'Active', createdAt: new Date().toISOString()
+                });
+                await window.db.collection('invites').doc(inviteCode).set({
+                    name: adminName, email: adminEmail, role: 'admin', companyId, companyName,
+                    used: false, createdAt: new Date().toISOString()
+                });
+                document.getElementById('sa-invite-link-input').value = window.buildInviteUrl(inviteCode);
+                document.getElementById('sa-invite-result').classList.remove('hidden');
+                document.getElementById('sa-company-name').value = '';
+                document.getElementById('sa-admin-name').value = '';
+                document.getElementById('sa-admin-email').value = '';
+                await loadCompanies();
+            } catch (err) { window.showModal("Error", err.message); }
+        }
+    </script>
+</body>
+</html>

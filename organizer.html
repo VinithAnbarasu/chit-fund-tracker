@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Company Workspace — Chit Fund Tracker</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏦</text></svg>">
+    <meta name="theme-color" content="#059669">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script src="common.js"></script>
+    <script src="collections.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f9fafb; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="text-gray-800 h-screen flex flex-col">
+
+    <header id="global-header"></header>
+
+    <!-- MANAGE STAFF & INVITE EMPLOYEE MODAL -->
+    <div id="manage-staff-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[130] flex items-center justify-center p-4 fade-in">
+        <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="p-5 border-b border-indigo-100 flex justify-between items-center bg-indigo-50 shrink-0">
+                <div>
+                    <h3 class="text-xl font-bold text-indigo-900">Manage Staff & Invites</h3>
+                    <p class="text-xs text-indigo-700 mt-0.5">Invite employees, track pending invites, or disable access without losing their entered data.</p>
+                </div>
+                <button type="button" onclick="document.getElementById('manage-staff-modal').classList.add('hidden')" class="text-indigo-500 hover:text-indigo-800 bg-indigo-100 rounded-full p-1.5">✕</button>
+            </div>
+            <div class="p-6 overflow-y-auto space-y-6">
+                <form onsubmit="handleCreateEmployeeInvite(event)" class="bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-3">
+                    <h4 class="text-sm font-bold text-gray-800">Invite New Employee</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div><label class="block text-xs font-semibold text-gray-600 mb-1">Employee Name *</label><input type="text" id="emp-invite-name" required placeholder="e.g. Karthik" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-xs font-semibold text-gray-600 mb-1">Employee Email *</label><input type="email" id="emp-invite-email" required placeholder="employee@gmail.com" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                    </div>
+                    <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-lg text-sm shadow-sm">Generate Employee Invite Link</button>
+                </form>
+
+                <div id="emp-invite-result" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+                    <p class="text-xs font-bold text-emerald-800 uppercase mb-1">One-Time Invite Link</p>
+                    <input type="text" id="emp-invite-link-input" readonly class="w-full bg-white border border-emerald-200 rounded-lg p-2 text-xs text-gray-700 mb-3">
+                    <div class="flex gap-2">
+                        <button type="button" onclick="window.copyInviteLink('emp-invite-link-input')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 px-3 rounded-lg">📋 Copy Link</button>
+                        <button type="button" onclick="window.shareInviteWhatsApp('emp-invite-link-input', 'Employee')" class="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs font-bold py-2 px-3 rounded-lg">💬 WhatsApp</button>
+                    </div>
+                </div>
+
+                <div>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">Active & Disabled Staff</h4>
+                    <div id="staff-users-list" class="space-y-2"><p class="text-xs text-gray-400">Loading staff...</p></div>
+                </div>
+
+                <div>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">Pending Employee Invites</h4>
+                    <div id="staff-invites-list" class="space-y-2"><p class="text-xs text-gray-400">Loading invites...</p></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PENDING APPROVALS MODAL (WITH BULK ACTIONS) -->
+    <div id="approvals-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[130] flex items-center justify-center p-4 fade-in">
+        <div class="bg-white rounded-2xl shadow-xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="p-5 border-b border-amber-100 flex justify-between items-center bg-amber-50 shrink-0">
+                <div>
+                    <h3 class="text-xl font-bold text-amber-900">Pending Collection Approvals</h3>
+                    <p class="text-xs text-amber-700 mt-0.5">Verify cash/UPI receipts entered by employees before approving.</p>
+                </div>
+                <button type="button" onclick="document.getElementById('approvals-modal').classList.add('hidden')" class="text-amber-500 hover:text-amber-800 bg-amber-100 rounded-full p-1.5">✕</button>
+            </div>
+            <div id="approvals-bulk-bar" class="hidden px-5 py-3 bg-white border-b border-gray-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <label class="flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
+                    <input type="checkbox" id="approvals-select-all" onchange="window.toggleSelectAllApprovals(this.checked)" class="w-4 h-4 text-emerald-600 rounded">
+                    Select All (<span id="bulk-selected-count">0 selected</span>)
+                </label>
+                <div class="flex gap-2">
+                    <button id="btn-bulk-approve" disabled onclick="window.resolveBulkApprovals(true)" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold">✓ Approve Selected</button>
+                    <button id="btn-bulk-reject" disabled onclick="window.resolveBulkApprovals(false)" class="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white text-xs font-bold">✕ Reject Selected</button>
+                </div>
+            </div>
+            <div id="approvals-list-container" class="flex-1 overflow-y-auto p-5 space-y-3 bg-gray-50"></div>
+        </div>
+    </div>
+
+    <!-- CREATE GROUP MODAL -->
+    <div id="create-group-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[120] flex items-center justify-center p-4 fade-in">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="p-5 border-b border-emerald-100 flex justify-between items-center bg-emerald-50 shrink-0">
+                <h3 class="text-xl font-bold text-emerald-900">Start a New Group</h3>
+                <button type="button" onclick="document.getElementById('create-group-modal').classList.add('hidden')" class="text-emerald-500 hover:text-emerald-800 bg-emerald-100 rounded-full p-1.5">✕</button>
+            </div>
+            <div class="p-6 overflow-y-auto min-h-0 overscroll-contain">
+                <form id="create-group-form" onsubmit="handleCreateGroup(event)">
+                    <div class="mb-4"><label class="block text-sm font-semibold text-gray-700 mb-1">Group Name</label><input type="text" id="org-group-name" required class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500"></div>
+                    <div class="mb-4"><label class="block text-sm font-semibold text-gray-700 mb-1">Total Pool Value (Base)</label><input type="text" id="org-group-value" required inputmode="numeric" autocomplete="off" placeholder="e.g. 5,00,000" oninput="window.formatIndianNumberInput(this)" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500"></div>
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div><label class="block text-sm font-semibold text-gray-700 mb-1">Total Members</label><input type="number" id="org-group-members" required min="2" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500"></div>
+                        <div><label class="block text-sm font-semibold text-gray-700 mb-1">Commission %</label><input type="number" id="org-group-comm" required min="0" max="100" step="0.1" value="5" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500"></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4 mb-5">
+                        <div><label class="block text-sm font-semibold text-gray-700 mb-1">Start Date</label><input type="date" id="org-group-start" required class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500"></div>
+                        <div><label class="block text-sm font-semibold text-gray-700 mb-1">Freq (Months)</label><input type="number" id="org-group-freq" required min="1" value="1" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500"></div>
+                    </div>
+
+                    <div class="mb-5 rounded-xl border border-gray-200 bg-gray-50 p-4">
+                        <label class="block text-sm font-bold text-gray-900 mb-3">How is the monthly auction discount distributed?</label>
+                        <div class="space-y-3 text-sm">
+                            <label class="flex items-start gap-3 cursor-pointer">
+                                <input type="radio" name="org-previous-winner-eligibility" value="true" checked class="mt-0.5 w-4 h-4 text-emerald-600">
+                                <div><span class="block font-bold text-gray-800">Equally among all members</span><span class="text-xs text-gray-500">(Standard. Everyone gets a share of the discount, even if they have already won.)</span></div>
+                            </label>
+                            <label class="flex items-start gap-3 cursor-pointer">
+                                <input type="radio" name="org-previous-winner-eligibility" value="false" class="mt-0.5 w-4 h-4 text-emerald-600">
+                                <div><span class="block font-bold text-gray-800">Only among pending members</span><span class="text-xs text-gray-500">(Once a member wins, they stop receiving discounts and pay the full base amount.)</span></div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mb-6 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
+                        <label class="block text-sm font-bold text-gray-900 mb-3">Track Late Payment Fines & Early Bonuses?</label>
+                        <div class="space-y-3 text-sm">
+                            <label class="flex items-start gap-3 cursor-pointer">
+                                <input type="radio" name="org-enable-bonus-fine" value="false" checked onchange="document.getElementById('bf-hint-create').classList.add('hidden')" class="mt-0.5 w-4 h-4 text-indigo-600">
+                                <div><span class="block font-bold text-gray-800">No</span><span class="text-xs text-gray-500">(Keep it simple. Just track basic payments and collections)</span></div>
+                            </label>
+                            <label class="flex items-start gap-3 cursor-pointer">
+                                <input type="radio" name="org-enable-bonus-fine" value="true" onchange="document.getElementById('bf-hint-create').classList.remove('hidden')" class="mt-0.5 w-4 h-4 text-indigo-600">
+                                <div><span class="block font-bold text-gray-800">Yes</span><span class="text-xs text-gray-500">(Automatically calculates fines/bonuses based on payment dates)</span></div>
+                            </label>
+                        </div>
+                        <div id="bf-hint-create" class="hidden mt-3 p-2.5 bg-white border border-indigo-200 rounded-lg text-[11px] text-indigo-700 font-medium">
+                            ℹ️ Default calculation slabs will be applied. You can customize percentages and day ranges in "Settings" later.
+                        </div>
+                    </div>
+
+                    <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 px-4 rounded-xl shadow-md">Create Group Dashboard</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- COLLECTIONS MODAL -->
+    <div id="collections-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[115] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="bg-indigo-50 p-5 border-b border-indigo-100 flex justify-between items-start gap-3 shrink-0">
+                <div class="min-w-0">
+                    <h3 id="collections-round-title" class="text-xl font-bold text-indigo-900">Round Collections</h3>
+                    <div class="flex flex-wrap items-center gap-3 mt-1">
+                        <span id="collections-stats" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800">0/0 Approved</span>
+                        <span id="collections-total" class="text-sm font-bold text-emerald-700">₹0 received</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="btn-share-round-link" type="button" onclick="window.openRoundLinkModal()" class="hidden bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs shadow-sm flex items-center gap-1.5">🔗 Share Round Link</button>
+                    <button onclick="document.getElementById('collections-modal').classList.add('hidden')" class="text-indigo-500 hover:text-indigo-800 bg-indigo-100 rounded-full p-2">✕</button>
+                </div>
+            </div>
+            <div class="p-3 border-b border-gray-100 bg-white shrink-0">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input type="search" id="collections-search" oninput="window.filterCollectionMembers()" placeholder="Search member name..." class="w-full border border-gray-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                    <select id="collections-filter" onchange="window.filterCollectionMembers()" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 font-medium text-gray-700">
+                        <option value="all">View: All members</option><option value="pending">View: Pending only</option><option value="paid">View: Paid only</option>
+                    </select>
+                </div>
+            </div>
+            <div id="collections-list-container" class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3 bg-gray-50/50"></div>
+        </div>
+    </div>
+
+        <!-- MAGIC COLLECTOR LINK MODAL -->
+    <div id="round-link-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[125] flex items-center justify-center p-4 fade-in">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+            <div class="p-5 border-b border-indigo-100 flex justify-between items-center bg-indigo-50">
+                <div>
+                    <h3 class="text-lg font-bold text-indigo-950">Magic Collector Link</h3>
+                    <p id="rl-modal-subtitle" class="text-xs text-indigo-700 mt-0.5"></p>
+                </div>
+                <button type="button" onclick="document.getElementById('round-link-modal').classList.add('hidden')" class="text-indigo-500 hover:text-indigo-800 bg-indigo-100 rounded-full p-1.5">✕</button>
+            </div>
+            <div class="p-6">
+                <div id="rl-create-section" class="space-y-4">
+                    <p class="text-xs text-gray-600 leading-relaxed">Generate a single-round link you can share on WhatsApp. Collectors can tap member names and submit payments <strong>without logging in</strong>. Other groups, bids, and commissions remain completely hidden.</p>
+                    <form onsubmit="window.handleGenerateRoundLink(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Optional 4-Digit Access PIN</label>
+                            <input type="text" id="rl-pin-input" maxlength="4" inputmode="numeric" pattern="\d{4}" placeholder="e.g. 1234 (leave blank for no PIN)" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Collector Label (Optional)</label>
+                            <input type="text" id="rl-label-input" placeholder="e.g. WhatsApp Group / Field Agent" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl text-sm shadow-sm">Generate Round Link</button>
+                    </form>
+                </div>
+
+                <div id="rl-active-section" class="hidden space-y-4">
+                    <div class="flex items-center justify-between">
+                        <span id="rl-pin-status" class="inline-block px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-100 text-emerald-800"></span>
+                        <button type="button" onclick="window.syncCollectorSubmissions(false)" class="text-xs font-bold text-indigo-600 hover:text-indigo-800">🔄 Sync Now</button>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">Shareable Round Link</label>
+                        <input type="text" id="rl-url-input" readonly class="w-full bg-gray-50 border border-gray-300 rounded-lg p-2.5 text-xs text-gray-700">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button type="button" onclick="window.copyRoundCollectorMessage()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 px-3 rounded-xl">📋 Copy Link</button>
+                        <button type="button" onclick="window.shareRoundCollectorWhatsApp()" class="bg-green-600 hover:bg-green-700 text-white text-xs font-bold py-2.5 px-3 rounded-xl">💬 Share on WhatsApp</button>
+                    </div>
+                    <div class="pt-3 border-t border-gray-100 flex justify-between items-center">
+                        <span class="text-[11px] text-gray-400">Close link once round is done</span>
+                        <button type="button" onclick="window.revokeRoundCollectorLink()" class="text-xs font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded-lg">🚫 Revoke Link</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MEMBER MANAGEMENT MODAL -->
+    <div id="members-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[110] flex items-center justify-center p-4 fade-in">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                <h3 class="text-xl font-bold text-gray-900">Manage Members</h3>
+                <button onclick="window.closeMembersModal()" class="text-gray-400 hover:text-gray-700 bg-gray-200/50 rounded-full p-1.5">✕</button>
+            </div>
+            <div class="p-3 bg-yellow-50 text-yellow-800 text-xs border-b border-yellow-100 font-medium px-5">⚠️ Ensure member names are correct before running auctions.</div>
+            <div id="members-list-container" class="flex-1 overflow-y-auto p-5 space-y-3 bg-white"></div>
+            <div class="p-4 border-t border-gray-100 bg-gray-50 flex justify-end gap-3">
+                <button type="button" onclick="window.closeMembersModal()" class="px-5 py-2.5 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-xl">Cancel</button>
+                <button type="button" onclick="window.saveMembersList()" class="px-5 py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl">Save Names</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <div class="flex-1 flex flex-col pb-20 overflow-y-auto fade-in bg-gray-50">
+        <main class="max-w-7xl mx-auto mt-8 px-4 w-full">
+            <div id="preview-banner" class="hidden mb-5 bg-purple-100 border border-purple-300 text-purple-900 rounded-xl p-3 flex justify-between items-center text-xs font-bold">
+                <span>👁️ Preview Mode Active: Viewing your workspace exactly as an Employee sees it.</span>
+                <button onclick="window.togglePreviewAsEmployee()" class="bg-purple-700 text-white px-3 py-1.5 rounded-lg hover:bg-purple-800">Exit Preview</button>
+            </div>
+
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+                <div>
+                    <h2 id="org-company-title" class="text-2xl font-bold text-gray-800 tracking-tight">Organizer Dashboard</h2>
+                    <p id="org-role-subtitle" class="text-xs text-gray-500 mt-0.5"></p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="btn-pending-approvals" onclick="window.openApprovalsModal()" class="hidden bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-4 rounded-xl shadow text-xs flex items-center gap-1.5">
+                        🔔 Pending Approvals <span id="approvals-count-badge" class="bg-white text-amber-800 px-1.5 py-0.5 rounded-full text-[10px]">0</span>
+                    </button>
+                    <button id="btn-manage-staff" onclick="openManageStaffModal()" class="hidden bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-xl shadow text-xs">👥 Manage Staff</button>
+                    <button id="btn-start-group" type="button" onclick="document.getElementById('create-group-modal').classList.remove('hidden')" class="hidden bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-4 rounded-xl shadow text-xs">➕ Start a New Group</button>
+                </div>
+            </div>
+
+            <!-- KPI Dashboard Cards (Admin Only - Hidden for Employees) -->
+            <section id="org-kpi-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                <div class="bg-white rounded-2xl shadow-sm border border-emerald-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase">Total Managed Vol.</p><h2 class="text-3xl font-bold text-gray-800 mt-2" id="org-dash-managed">₹0</h2></div>
+                <div class="bg-white rounded-2xl shadow-sm border border-emerald-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase">Active Groups</p><h2 class="text-3xl font-bold text-blue-600 mt-2" id="org-dash-active">0</h2></div>
+                <div class="bg-white rounded-2xl shadow-sm border border-emerald-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase">Total Commission</p><h2 class="text-3xl font-bold text-emerald-600 mt-2" id="org-dash-comm">₹0</h2></div>
+                <div class="bg-white rounded-2xl shadow-sm border border-emerald-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase">Members Managed</p><h2 class="text-3xl font-bold mt-2 text-indigo-600" id="org-dash-members">0</h2></div>
+            </section>
+
+            <section class="bg-white border border-gray-200 rounded-2xl shadow-sm p-5 mb-6">
+                <div class="flex flex-col md:flex-row gap-4 md:items-center md:justify-between">
+                    <div class="flex-1">
+                        <label for="org-group-search" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Find a group</label>
+                        <input id="org-group-search" type="search" oninput="window.filterOrganizerGroups(this.value)" placeholder="Search by group name..." class="w-full border border-gray-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div class="w-full md:w-64">
+                        <label for="org-group-sort" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Sort groups</label>
+                        <select id="org-group-sort" onchange="window.setOrganizerGroupSort(this.value)" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500 font-medium text-gray-700">
+                            <option value="upcoming">Upcoming auction (earliest)</option>
+                            <option value="name">Group name (A–Z)</option>
+                            <option value="pool">Pool value (high to low)</option>
+                            <option value="newest">Recently added</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between mt-4 mb-2 pt-3 border-t border-gray-100">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-gray-500">Quick group navigation</h3>
+                    <span id="org-group-result-count" class="text-xs font-semibold text-gray-400"></span>
+                </div>
+                <div id="org-group-quick-links" class="flex flex-wrap gap-2 max-h-28 overflow-y-auto"></div>
+            </section>
+
+            <div id="org-groups-container" class="space-y-6"></div>
+            <div id="org-empty-state" class="hidden bg-white rounded-2xl border-2 border-dashed border-gray-300 p-16 text-center">
+                <p class="text-gray-500 font-medium">No managed groups found.</p>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        window.organizerData = { groups: [] };
+        window.expandedGroups = new Set();
+        window.expandedBonusFineSummaries = new Set();
+        window.organizerGroupSort = 'upcoming';
+        window.organizerGroupSearch = '';
+        window.editingGroupId = null;
+        window.loggingRoundOrgId = null;
+        window.editingMembersGroupId = null;
+
+        window.onPreviewRoleChanged = () => renderOrganizerApp();
+
+        window.requireAuth({
+            page: 'organizer',
+            allowRoles: ['super_admin', 'admin', 'employee'],
+            onReady: async () => {
+                document.getElementById('org-group-start').value = window.getTodayIso();
+                await loadOrganizerData();
+            }
+        });
+
+        async function loadOrganizerData() {
+            if (!window.userProfile?.companyId) { renderOrganizerApp(); return; }
+            try {
+                const orgRef = window.db.collection('companies').doc(window.userProfile.companyId).collection('data').doc('organizer');
+                const snap = await orgRef.get();
+                if (snap.exists) {
+                    window.organizerData = snap.data();
+                } else if (window.userProfile.role === 'super_admin') {
+                    const legacySnap = await window.db.collection('users').doc(window.currentUser.uid).collection('chitData').doc('organizer').get();
+                    window.organizerData = legacySnap.exists ? legacySnap.data() : { groups: [] };
+                    if (legacySnap.exists) await orgRef.set(window.organizerData);
+                } else {
+                    window.organizerData = { groups: [] };
+                }
+                if (!window.organizerData.groups) window.organizerData.groups = [];
+                renderOrganizerApp();
+                if (typeof window.syncCollectorSubmissions === 'function') {
+                    await window.syncCollectorSubmissions(true);
+                }
+            } catch (e) { console.error("Organizer load error:", e); }
+        }
+
+        window.saveOrganizerData = async () => {
+            if (!window.userProfile?.companyId) return;
+            try {
+                await window.db.collection('companies').doc(window.userProfile.companyId).collection('data').doc('organizer').set(window.organizerData);
+                renderOrganizerApp();
+            } catch (e) { console.error(e); window.showModal("Error", "Failed to save to cloud."); }
+        };
+
+        // --- MANAGE STAFF & INVITES ---
+        async function openManageStaffModal() {
+            document.getElementById('emp-invite-result').classList.add('hidden');
+            document.getElementById('manage-staff-modal').classList.remove('hidden');
+            await loadCompanyStaff();
+        }
+
+        async function loadCompanyStaff() {
+            const usersEl = document.getElementById('staff-users-list');
+            const invitesEl = document.getElementById('staff-invites-list');
+            try {
+                const [uSnap, iSnap] = await Promise.all([
+                    window.db.collection('users').where('companyId', '==', window.userProfile.companyId).get(),
+                    window.db.collection('invites').where('companyId', '==', window.userProfile.companyId).get()
+                ]);
+                const staff = uSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(u => u.role === 'employee');
+                if (staff.length === 0) {
+                    usersEl.innerHTML = '<p class="text-xs text-gray-400">No active employees yet.</p>';
+                } else {
+                    usersEl.innerHTML = staff.map(u => {
+                        const isDisabled = u.status === 'Disabled';
+                        return `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-white border border-gray-200 rounded-xl">
+                            <div>
+                                <p class="font-bold text-sm text-gray-900">${u.name || 'Employee'}</p>
+                                <p class="text-xs text-gray-500">${u.email}</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${isDisabled ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-800'}">${isDisabled ? 'Disabled' : 'Active'}</span>
+                                <button onclick="toggleEmployeeStatus('${u.id}', '${isDisabled ? 'Active' : 'Disabled'}')" class="px-3 py-1.5 text-xs font-bold border rounded-lg ${isDisabled ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-600 border-red-200'}">${isDisabled ? 'Re-enable' : 'Disable'}</button>
+                            </div>
+                        </div>`;
+                    }).join('');
+                }
+
+                const pendingInvites = iSnap.docs.map(d => ({ code: d.id, ...d.data() })).filter(inv => !inv.used && inv.role === 'employee');
+                if (pendingInvites.length === 0) {
+                    invitesEl.innerHTML = '<p class="text-xs text-gray-400">No pending invites.</p>';
+                } else {
+                    invitesEl.innerHTML = pendingInvites.map(inv => {
+                        const url = window.buildInviteUrl(inv.code);
+                        return `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-amber-50/60 border border-amber-200 rounded-xl">
+                            <div>
+                                <p class="font-bold text-sm text-gray-900">${inv.name || 'Invited Employee'}</p>
+                                <p class="text-xs text-gray-500">${inv.email} · Sent ${window.formatShortDate(inv.createdAt)}</p>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="window.copyTextValue('${url}')" class="px-2.5 py-1.5 text-xs font-bold bg-white border border-gray-300 rounded-lg">📋 Copy</button>
+                                <button onclick="window.shareInviteUrlWhatsApp('${url}', 'Employee')" class="px-2.5 py-1.5 text-xs font-bold bg-green-600 text-white rounded-lg">💬 WA</button>
+                                <button onclick="revokeEmployeeInvite('${inv.code}')" class="px-2.5 py-1.5 text-xs font-bold bg-red-50 text-red-600 border border-red-200 rounded-lg">Revoke</button>
+                            </div>
+                        </div>`;
+                    }).join('');
+                }
+            } catch (err) {
+                usersEl.innerHTML = '<p class="text-xs text-red-500">Unable to load staff. Ensure Firestore Rules are published.</p>';
+                invitesEl.innerHTML = '';
+            }
+        }
+
+        async function toggleEmployeeStatus(uid, newStatus) {
+            try {
+                await window.db.collection('users').doc(uid).update({ status: newStatus });
+                await loadCompanyStaff();
+            } catch (e) { window.showModal('Error', e.message); }
+        }
+
+        async function revokeEmployeeInvite(code) {
+            window.showModal('Revoke Invite?', 'This invite link will stop working immediately.', true, async () => {
+                try {
+                    await window.db.collection('invites').doc(code).delete();
+                    await loadCompanyStaff();
+                } catch (e) { window.showModal('Error', e.message); }
+            }, true);
+        }
+
+        async function handleCreateEmployeeInvite(e) {
+            e.preventDefault();
+            const name = document.getElementById('emp-invite-name').value.trim();
+            const email = document.getElementById('emp-invite-email').value.trim().toLowerCase();
+            const inviteCode = Math.random().toString(36).substring(2, 10).toUpperCase();
+            try {
+                await window.db.collection('invites').doc(inviteCode).set({
+                    name, email, role: 'employee',
+                    companyId: window.userProfile.companyId,
+                    companyName: window.userProfile.companyName,
+                    used: false, createdAt: new Date().toISOString()
+                });
+                document.getElementById('emp-invite-link-input').value = window.buildInviteUrl(inviteCode);
+                document.getElementById('emp-invite-result').classList.remove('hidden');
+                document.getElementById('emp-invite-name').value = '';
+                document.getElementById('emp-invite-email').value = '';
+                await loadCompanyStaff();
+            } catch (err) { window.showModal("Error", err.message); }
+        }
+
+        function handleCreateGroup(e) {
+            e.preventDefault(); if (!window.isEffectiveAdmin()) return;
+            const name = document.getElementById('org-group-name').value.trim();
+            if (window.organizerData.groups.some(g => g.name.toLowerCase() === name.toLowerCase())) {
+                window.showModal('Duplicate Name', 'A group with this name already exists.'); return;
+            }
+            const totalValue = window.parseIndianNumber(document.getElementById('org-group-value').value);
+            if (!Number.isFinite(totalValue) || totalValue <= 0) { window.showModal('Invalid Pool Value', 'Enter a valid amount.'); return; }
+            const totalMembers = parseInt(document.getElementById('org-group-members').value) || 2;
+            const commPercent = parseFloat(document.getElementById('org-group-comm').value) || 0;
+            const startDate = new Date(document.getElementById('org-group-start').value);
+            const frequency = parseInt(document.getElementById('org-group-freq').value) || 1;
+            const baseShare = totalValue / totalMembers;
+            const members = Array.from({ length: totalMembers }, (_, i) => ({ id: `m-${Date.now()}-${i}`, name: `Member ${i + 1}`, hasWon: false }));
+            const rounds = Array.from({ length: totalMembers }, (_, i) => {
+                let d = new Date(startDate); d.setMonth(d.getMonth() + (i * frequency));
+                return { id: `r-${Date.now()}-${i}`, roundNumber: i + 1, expectedDate: d.toISOString().split('T')[0], isConducted: false, winnerId: null, winnerName: '', winningBid: 0, winnerPayout: 0, collections: {} };
+            });
+            const includePreviousWinnersInCommission = document.querySelector('input[name="org-previous-winner-eligibility"]:checked')?.value === 'true';
+            const enableBonusFine = document.querySelector('input[name="org-enable-bonus-fine"]:checked')?.value === 'true';
+            const newGroup = { id: `g-${Date.now()}`, name, totalValue, totalMembers, commPercent, baseShare, frequency, includePreviousWinnersInCommission, enableBonusFine, startDate: startDate.toISOString().split('T')[0], members, rounds, bonusFineSettings: { ...window.DEFAULT_BONUS_FINE, fixedChitAmount: baseShare } };
+            window.organizerData.groups.push(newGroup);
+            window.expandedGroups.add(newGroup.id);
+            document.getElementById('create-group-form').reset();
+            document.getElementById('org-group-start').value = window.getTodayIso();
+            document.getElementById('org-group-value').value = '';
+            document.getElementById('bf-hint-create').classList.add('hidden');
+            document.getElementById('create-group-modal').classList.add('hidden');
+            window.saveOrganizerData();
+        }
+
+        window.toggleGroupExpand = (id) => { window.expandedGroups.has(id) ? window.expandedGroups.delete(id) : window.expandedGroups.add(id); renderOrganizerApp(); };
+        window.toggleBonusFineSummary = (id, ev) => { if (ev) ev.stopPropagation(); window.expandedBonusFineSummaries.has(id) ? window.expandedBonusFineSummaries.delete(id) : window.expandedBonusFineSummaries.add(id); renderOrganizerApp(); };
+        window.setOrganizerGroupSort = (v) => { window.organizerGroupSort = v || 'upcoming'; renderOrganizerApp(); };
+        window.filterOrganizerGroups = (v) => {
+            window.organizerGroupSearch = String(v || '').trim().toLowerCase();
+            const q = window.organizerGroupSearch;
+            document.querySelectorAll('#org-groups-container [data-group-card]').forEach(c => c.classList.toggle('hidden', !String(c.dataset.groupName || '').includes(q)));
+            document.querySelectorAll('#org-group-quick-links [data-group-link]').forEach(l => l.classList.toggle('hidden', !String(l.dataset.groupName || '').includes(q)));
+            const vis = document.querySelectorAll('#org-groups-container [data-group-card]:not(.hidden)').length;
+            const cnt = document.getElementById('org-group-result-count');
+            if (cnt) cnt.textContent = `${vis} of ${window.organizerData.groups.length} groups`;
+        };
+        window.jumpToOrganizerGroup = (id) => {
+            window.expandedGroups.add(id); renderOrganizerApp();
+            requestAnimationFrame(() => document.getElementById(`org-group-card-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        };
+        window.deleteGroup = (id, ev) => { if (!window.isEffectiveAdmin()) return; ev.stopPropagation(); window.showModal("Delete Group?", "This cannot be undone.", true, () => { window.organizerData.groups = window.organizerData.groups.filter(g => g.id !== id); window.saveOrganizerData(); }, true); };
+        window.toggleGroupEdit = (id, ev) => { if (!window.isEffectiveAdmin()) return; if (ev) ev.stopPropagation(); window.editingGroupId = window.editingGroupId === id ? null : id; if (window.editingGroupId) window.expandedGroups.add(id); renderOrganizerApp(); };
+
+        window.addBonusFineSlab = (groupId, type) => {
+            const g = window.organizerData.groups.find(x => x.id === groupId);
+            const cur = window.readSlabsFromDOM(groupId, type) || window.getBonusFineSettings(g)[type === 'bonus' ? 'bonusSlabs' : 'fineSlabs'];
+            const lastEnd = cur.reduce((m, s) => Math.max(m, Number(s.endDay ?? s.startDay) || 0), 0);
+            cur.push({ startDay: lastEnd + 1, endDay: null, rate: 0 });
+            g.bonusFineSettings = { ...window.getBonusFineSettings(g), [type === 'bonus' ? 'bonusSlabs' : 'fineSlabs']: cur };
+            renderOrganizerApp();
+        };
+        window.removeBonusFineSlab = (groupId, type, idx) => {
+            const g = window.organizerData.groups.find(x => x.id === groupId);
+            const cur = window.readSlabsFromDOM(groupId, type) || window.getBonusFineSettings(g)[type === 'bonus' ? 'bonusSlabs' : 'fineSlabs'];
+            cur.splice(idx, 1);
+            g.bonusFineSettings = { ...window.getBonusFineSettings(g), [type === 'bonus' ? 'bonusSlabs' : 'fineSlabs']: cur };
+            renderOrganizerApp();
+        };
+
+        window.saveGroupSettings = (e, groupId) => {
+            e.preventDefault(); if (!window.isEffectiveAdmin()) return;
+            const g = window.organizerData.groups.find(x => x.id === groupId); if (!g) return;
+            const name = document.getElementById(`edit-org-name-${groupId}`).value.trim();
+            if (window.organizerData.groups.some(x => x.id !== groupId && x.name.toLowerCase() === name.toLowerCase())) { window.showModal('Duplicate Name', 'Group name already exists.'); return; }
+            g.name = name;
+            g.totalValue = parseFloat(document.getElementById(`edit-org-val-${groupId}`).value);
+            g.commPercent = parseFloat(document.getElementById(`edit-org-comm-${groupId}`).value);
+            const distEl = document.getElementById(`edit-org-dist-${groupId}`);
+            if (distEl) g.includePreviousWinnersInCommission = distEl.value === 'true';
+            const toggle = document.getElementById(`edit-org-enable-bf-${groupId}`);
+            if (toggle) g.enableBonusFine = toggle.checked;
+            if (g.enableBonusFine) {
+                const oldBf = window.getBonusFineSettings(g);
+                g.bonusFineSettings = {
+                    ...oldBf,
+                    fixedChitAmount: Number(document.getElementById(`bf-fixed-${groupId}`)?.value ?? oldBf.fixedChitAmount),
+                    calculationPeriodDays: Number(document.getElementById(`bf-period-${groupId}`)?.value ?? oldBf.calculationPeriodDays),
+                    bonusSlabs: window.readSlabsFromDOM(groupId, 'bonus') || oldBf.bonusSlabs,
+                    fineSlabs: window.readSlabsFromDOM(groupId, 'fine') || oldBf.fineSlabs
+                };
+            }
+            const newMem = parseInt(document.getElementById(`edit-org-mem-${groupId}`).value);
+            g.frequency = parseInt(document.getElementById(`edit-org-freq-${groupId}`).value) || 1;
+            g.baseShare = g.totalValue / newMem;
+            if (newMem > g.totalMembers) {
+                const lastDate = new Date(g.rounds[g.rounds.length - 1].expectedDate);
+                for (let i = g.totalMembers; i < newMem; i++) {
+                    g.members.push({ id: `m-${Date.now()}-${i}`, name: `Member ${i + 1}`, hasWon: false });
+                    let d = new Date(lastDate); d.setMonth(d.getMonth() + g.frequency);
+                    g.rounds.push({ id: `r-${Date.now()}-${i}`, roundNumber: i + 1, expectedDate: d.toISOString().split('T')[0], isConducted: false, winnerId: null, winnerName: '', winningBid: 0, winnerPayout: 0, collections: {} });
+                    lastDate.setTime(d.getTime());
+                }
+            } else if (newMem < g.totalMembers) {
+                g.members = g.members.slice(0, newMem); g.rounds = g.rounds.slice(0, newMem);
+            }
+            g.totalMembers = newMem; window.editingGroupId = null; window.saveOrganizerData();
+        };
+
+        window.openMembersModal = (groupId, ev) => {
+            if (!window.isEffectiveAdmin()) return; if (ev) ev.stopPropagation();
+            window.editingMembersGroupId = groupId;
+            const g = window.organizerData.groups.find(x => x.id === groupId);
+            document.getElementById('members-list-container').innerHTML = g.members.map((m, i) => `<div class="flex items-center gap-3 bg-gray-50 border rounded-lg p-2"><span class="text-xs font-bold text-gray-400 w-6 text-center">${i + 1}.</span><input type="text" id="mem-name-${m.id}" value="${m.name}" class="flex-1 border rounded p-2 text-sm"></div>`).join('');
+            document.getElementById('members-modal').classList.remove('hidden');
+        };
+        window.closeMembersModal = () => { window.editingMembersGroupId = null; document.getElementById('members-modal').classList.add('hidden'); };
+        window.saveMembersList = () => {
+            const g = window.organizerData.groups.find(x => x.id === window.editingMembersGroupId);
+            g.members.forEach(m => { m.name = document.getElementById(`mem-name-${m.id}`).value || m.name; });
+            g.rounds.forEach(r => { if (r.winnerId) { const mem = g.members.find(m => m.id === r.winnerId); if (mem) r.winnerName = mem.name; } });
+            window.closeMembersModal(); window.saveOrganizerData();
+        };
+
+        window.setLoggingRoundOrg = (roundId) => {
+            if (!window.isEffectiveAdmin()) return;
+            window.loggingRoundOrgId = window.loggingRoundOrgId === roundId ? null : roundId;
+            renderOrganizerApp();
+            if (window.loggingRoundOrgId) {
+                for (let g of window.organizerData.groups) {
+                    if (g.rounds.some(r => r.id === roundId)) { setTimeout(() => window.updateAuctionMath(g.id, roundId), 40); break; }
+                }
+            }
+        };
+
+        window.updateAuctionMath = (groupId, roundId) => {
+            const g = window.organizerData.groups.find(x => x.id === groupId);
+            const bidInput = document.getElementById(`org-bid-${roundId}`);
+            if (!g || !bidInput) return;
+            const bid = parseFloat(bidInput.value) || 0;
+            const comm = g.totalValue * (g.commPercent / 100);
+            const divPool = bid - comm;
+            const curRound = g.rounds.find(r => r.id === roundId);
+            let pastWin = 0; g.rounds.forEach(r => { if (r.isConducted && r.winnerId && r.roundNumber < curRound.roundNumber && r.id !== curRound.id) pastWin++; });
+            const prizedCount = pastWin + 1;
+            const eligCount = Math.max(0, g.includePreviousWinnersInCommission ? g.totalMembers : (g.totalMembers - prizedCount));
+            const divPer = (eligCount > 0 && divPool > 0) ? (divPool / eligCount) : 0;
+            const unprizedPay = g.baseShare - divPer;
+            const prizedPay = g.includePreviousWinnersInCommission ? unprizedPay : g.baseShare;
+            const winnerNet = g.totalValue - bid - prizedPay;
+
+            document.getElementById(`calc-comm-${roundId}`).innerText = window.formatMoney(comm);
+            document.getElementById(`calc-div-${roundId}`).innerText = window.formatMoney(divPer);
+            document.getElementById(`calc-pay-unprized-${roundId}`).innerText = window.formatMoney(unprizedPay);
+            const pEl = document.getElementById(`calc-pay-prized-${roundId}`); if (pEl) pEl.innerText = window.formatMoney(prizedPay);
+            document.getElementById(`calc-win-${roundId}`).innerText = window.formatMoney(winnerNet);
+        };
+
+        window.saveOrganizerRound = (e, groupId, roundId) => {
+            e.preventDefault(); if (!window.isEffectiveAdmin()) return;
+            const g = window.organizerData.groups.find(x => x.id === groupId);
+            const r = g.rounds.find(x => x.id === roundId);
+            const sel = document.getElementById(`org-winner-${roundId}`);
+            if (!sel.value) { alert("Please select a winner."); return; }
+            const winnerId = sel.value, winnerName = sel.options[sel.selectedIndex].text;
+            const bid = parseFloat(document.getElementById(`org-bid-${roundId}`).value) || 0;
+            const actDate = document.getElementById(`org-date-${roundId}`).value;
+            const comm = g.totalValue * (g.commPercent / 100);
+            const divPool = bid - comm;
+            let pastWin = 0; g.rounds.forEach(x => { if (x.isConducted && x.winnerId && x.roundNumber < r.roundNumber && x.id !== r.id) pastWin++; });
+            const prizedCount = pastWin + 1;
+            const eligCount = Math.max(0, g.includePreviousWinnersInCommission ? g.totalMembers : (g.totalMembers - prizedCount));
+            const divPer = (eligCount > 0 && divPool > 0) ? (divPool / eligCount) : 0;
+            if (r.winnerId && r.winnerId !== winnerId) { const oldM = g.members.find(m => m.id === r.winnerId); if (oldM) oldM.hasWon = false; }
+            const mem = g.members.find(m => m.id === winnerId); if (mem) mem.hasWon = true;
+            if (!r.collections) r.collections = {};
+            r.expectedDate = actDate; r.winnerId = winnerId; r.winnerName = winnerName; r.winningBid = bid;
+            r.commissionEarned = comm; r.dividendPerUnprized = divPer; r.sharedEligibleCount = eligCount;
+            r.unprizedPayable = g.baseShare - divPer;
+            r.prizedPayable = g.includePreviousWinnersInCommission ? r.unprizedPayable : g.baseShare;
+            r.winnerPayout = g.totalValue - bid - r.prizedPayable;
+            r.isConducted = true; window.loggingRoundOrgId = null; window.saveOrganizerData();
+        };
+
+        window.clearOrganizerRound = (groupId, roundId) => {
+            if (!window.isEffectiveAdmin()) return;
+            window.showModal("Undo Record", "Reset this auction?", true, () => {
+                const g = window.organizerData.groups.find(x => x.id === groupId);
+                const r = g.rounds.find(x => x.id === roundId);
+                if (r.activeCollectorToken && typeof window.deactivateCollectorLinkToken === 'function') {
+                    window.deactivateCollectorLinkToken(r.activeCollectorToken);
+                    delete r.activeCollectorToken;
+                    delete r.activeCollectorPin;
+                }
+                if (r.winnerId) { const m = g.members.find(x => x.id === r.winnerId); if (m) m.hasWon = false; }
+                r.isConducted = false; r.winnerId = null; r.winnerName = ''; r.winningBid = 0; r.winnerPayout = 0; r.collections = {};
+                window.saveOrganizerData();
+            });
+        };
+
+        function renderOrganizerApp() {
+            const adminMode = window.isEffectiveAdmin();
+            document.getElementById('preview-banner').classList.toggle('hidden', !window.previewAsEmployee);
+            document.getElementById('org-kpi-cards').classList.toggle('hidden', !adminMode);
+            document.getElementById('org-company-title').innerText = window.userProfile?.companyName || 'Organizer Dashboard';
+            document.getElementById('org-role-subtitle').innerText = adminMode
+                ? 'Admin Access: Full control over groups, auctions, staff, and collection approvals.'
+                : 'Employee Access: Select a group and log member collections for Admin approval.';
+
+            document.getElementById('btn-start-group').classList.toggle('hidden', !adminMode);
+            document.getElementById('btn-manage-staff').classList.toggle('hidden', !adminMode);
+            document.getElementById('btn-pending-approvals').classList.toggle('hidden', !adminMode);
+            document.getElementById('approvals-count-badge').innerText = window.getPendingApprovals().length;
+
+            if (adminMode) {
+                let totalManaged = 0, activeGroups = 0, totalComm = 0, totalMembers = 0;
+                window.organizerData.groups.forEach(g => {
+                    totalManaged += g.totalValue; activeGroups++; totalMembers += g.totalMembers;
+                    g.rounds.forEach(r => { if (r.isConducted) totalComm += r.commissionEarned; });
+                });
+                document.getElementById('org-dash-managed').innerText = window.formatMoney(totalManaged);
+                document.getElementById('org-dash-active').innerText = activeGroups;
+                document.getElementById('org-dash-comm').innerText = window.formatMoney(totalComm);
+                document.getElementById('org-dash-members').innerText = totalMembers;
+            }
+
+            const container = document.getElementById('org-groups-container'), empty = document.getElementById('org-empty-state');
+            if (window.organizerData.groups.length === 0) {
+                container.innerHTML = ''; empty.classList.remove('hidden');
+                document.getElementById('org-group-quick-links').innerHTML = '';
+                document.getElementById('org-group-result-count').textContent = '0 groups';
+                return;
+            }
+            empty.classList.add('hidden');
+
+            const getNextDate = (g) => (g.rounds || []).filter(r => !r.isConducted).sort((a, b) => String(a.expectedDate || '').localeCompare(String(b.expectedDate || '')))[0]?.expectedDate || '';
+            const sorted = [...window.organizerData.groups].sort((a, b) => {
+                if (window.organizerGroupSort === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
+                if (window.organizerGroupSort === 'pool') return (Number(b.totalValue) || 0) - (Number(a.totalValue) || 0);
+                if (window.organizerGroupSort === 'newest') return (Number(String(b.id || '').match(/\d+/)?.[0]) || 0) - (Number(String(a.id || '').match(/\d+/)?.[0]) || 0);
+                return (getNextDate(a) || '9999-12-31').localeCompare(getNextDate(b) || '9999-12-31');
+            });
+
+            document.getElementById('org-group-quick-links').innerHTML = sorted.map(g => `<button type="button" data-group-link data-group-name="${String(g.name || '').toLowerCase().replace(/"/g, '&quot;')}" onclick="window.jumpToOrganizerGroup('${g.id}')" class="text-left px-3 py-2 rounded-xl border border-gray-200 bg-white hover:bg-emerald-50 text-xs font-bold text-gray-800">${g.name}</button>`).join('');
+
+            container.innerHTML = sorted.map(group => {
+                const isExpanded = window.expandedGroups.has(group.id);
+                const isEditing = adminMode && window.editingGroupId === group.id;
+                let commTotal = 0; group.rounds.forEach(r => { if (r.isConducted) commTotal += r.commissionEarned; });
+                const nextDate = getNextDate(group);
+
+                const rowsHTML = group.rounds.map(round => {
+                    const isLogging = adminMode && window.loggingRoundOrgId === round.id;
+                    const canModify = adminMode && !group.rounds.some(r => r.isConducted && r.roundNumber > round.roundNumber);
+
+                    if (isLogging) {
+                        const avail = group.members.filter(m => !m.hasWon || m.id === round.winnerId);
+                        let pastWin = 0; group.rounds.forEach(r => { if (r.isConducted && r.id !== round.id && r.roundNumber < round.roundNumber) pastWin++; });
+                        const initPrized = pastWin + 1, initUnprized = group.totalMembers - initPrized;
+                        const showSep = !group.includePreviousWinnersInCommission;
+                        return `<tr class="bg-emerald-50/60 border-b"><td colspan="7" class="p-5">
+                            <form onsubmit="window.saveOrganizerRound(event, '${group.id}', '${round.id}')" class="bg-white p-6 rounded-2xl border border-emerald-200 shadow-md">
+                                <div class="flex justify-between items-center mb-5 pb-3 border-b"><h4 class="font-bold text-emerald-900 text-lg">Round ${round.roundNumber} - Auction Calculator</h4><span class="text-xs font-bold bg-gray-100 px-2 py-1 rounded">Base Share: ${window.formatMoney(group.baseShare)}</span></div>
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+                                    <div><label class="block text-[11px] font-bold text-gray-500 uppercase mb-1">Auction Date</label><input type="date" id="org-date-${round.id}" value="${round.expectedDate}" required class="w-full border rounded-lg p-2.5 text-sm"></div>
+                                    <div><label class="block text-[11px] font-bold text-gray-500 uppercase mb-1">Select Winner</label><select id="org-winner-${round.id}" required class="w-full border rounded-lg p-2.5 text-sm"><option value="">-- Choose Member --</option>${avail.map(m => `<option value="${m.id}" ${round.winnerId === m.id ? 'selected' : ''}>${m.name}</option>`).join('')}</select></div>
+                                    <div><label class="block text-[11px] font-bold text-gray-500 uppercase mb-1">Total Auction Discount (Bid + Comm.)</label><input type="number" id="org-bid-${round.id}" value="${round.winningBid || ''}" required oninput="window.updateAuctionMath('${group.id}', '${round.id}')" class="w-full border-2 border-emerald-200 rounded-lg p-2.5 text-sm font-bold text-emerald-900"></div>
+                                </div>
+                                <div class="bg-gray-50 border rounded-xl p-4 grid grid-cols-2 ${showSep ? 'md:grid-cols-5' : 'md:grid-cols-4'} gap-3 mb-5 text-center">
+                                    <div class="bg-white p-3 rounded-xl border"><p class="text-[10px] text-gray-500 uppercase font-bold">Organizer Comm. (${group.commPercent}%)</p><p class="font-bold text-emerald-600 mt-1 text-lg" id="calc-comm-${round.id}">₹0</p></div>
+                                    <div class="bg-white p-3 rounded-xl border"><p class="text-[10px] text-gray-500 uppercase font-bold">Dividend / Member</p><p class="font-bold text-blue-600 mt-1 text-lg" id="calc-div-${round.id}">₹0</p></div>
+                                    <div class="bg-white p-3 rounded-xl border-b-4 border-indigo-400"><p class="text-[10px] text-gray-500 uppercase font-bold">${showSep ? `Unprized Pay (${initUnprized})` : `All Members Pay (${group.totalMembers})`}</p><p class="font-bold text-gray-900 mt-1 text-xl" id="calc-pay-unprized-${round.id}">₹0</p></div>
+                                    ${showSep ? `<div class="bg-white p-3 rounded-xl border-b-4 border-gray-400"><p class="text-[10px] text-gray-500 uppercase font-bold">Prized Pay (${initPrized})</p><p class="font-bold text-gray-900 mt-1 text-xl" id="calc-pay-prized-${round.id}">₹0</p></div>` : ''}
+                                    <div class="bg-white p-3 rounded-xl border-b-4 border-purple-500"><p class="text-[10px] text-purple-700 uppercase font-bold">Winner Gets (Net)</p><p class="text-[9px] text-gray-400">*excludes winner's share</p><p class="font-bold text-purple-600 mt-1 text-xl" id="calc-win-${round.id}">₹0</p></div>
+                                </div>
+                                <div class="flex justify-end gap-3"><button type="button" onclick="window.setLoggingRoundOrg(null)" class="px-5 py-2 text-sm bg-gray-100 rounded-xl font-bold">Cancel</button><button type="submit" class="px-5 py-2 text-sm text-white bg-emerald-600 rounded-xl font-bold">Save & Lock</button></div>
+                            </form>
+                        </td></tr>`;
+                    }
+                    if (round.isConducted) {
+                        let colCount = 0, totCount = 0, totRec = 0, pendCount = 0;
+                        if (round.collections) {
+                            group.members.forEach(m => {
+                                if (m.id === round.winnerId) return;
+                                totCount++;
+                                const p = round.collections[m.id];
+                                if (p === true || (p && typeof p === 'object' && p.isPaid)) { colCount++; if (typeof p === 'object') totRec += Number(p.amountPaid) || 0; }
+                                if (p && typeof p === 'object' && p.approvalStatus === 'pending') pendCount++;
+                            });
+                        }
+                        const pct = totCount === 0 ? 0 : Math.round((colCount / totCount) * 100);
+                        const btnClass = pct === 100 ? 'text-green-700 border-green-300 bg-green-50' : 'text-indigo-700 border-indigo-300 bg-indigo-50';
+                        return `<tr class="border-b border-gray-100 hover:bg-gray-50/50">
+                            <td class="py-4 px-3 text-sm text-gray-700 font-medium">Rnd ${round.roundNumber}: ${window.formatShortDate(round.expectedDate)}</td>
+                            <td class="py-4 px-3 text-sm font-bold text-gray-900">${round.winnerName}</td>
+                            ${adminMode ? `<td class="py-4 px-3 text-sm text-right text-red-600 font-bold">${window.formatMoney(round.winningBid)}</td><td class="py-4 px-3 text-sm text-right font-bold text-purple-600">${window.formatMoney(round.winnerPayout)}</td>` : ''}
+                            <td class="py-4 px-3 text-sm text-right"><div class="text-[11px] text-gray-500 font-bold">${group.includePreviousWinnersInCommission ? 'Per Member:' : 'Unprized:'} <span class="text-gray-900">${window.formatMoney(round.unprizedPayable)}</span></div>${!group.includePreviousWinnersInCommission ? `<div class="text-[10px] text-gray-400">Prized: ${window.formatMoney(round.prizedPayable)}</div>` : ''}</td>
+                            ${adminMode ? `<td class="py-4 px-3 text-sm text-right font-bold text-emerald-600">${window.formatMoney(round.commissionEarned)}</td>` : ''}
+                            <td class="py-4 px-3 text-right">
+                                <button type="button" onclick="window.openCollectionsModal('${group.id}', '${round.id}')" class="${btnClass} border px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase mr-1">Coll. (${colCount}/${totCount})<span class="block normal-case font-bold text-[11px]">${window.formatMoney(totRec)}</span>${pendCount > 0 ? `<span class="block text-[9px] text-amber-700">${pendCount} pending</span>` : ''}</button>
+                                ${adminMode ? `<button type="button" ${canModify ? `onclick="window.setLoggingRoundOrg('${round.id}')"` : 'disabled'} class="px-2.5 py-1.5 rounded-lg text-[10px] font-bold uppercase border mr-1 ${canModify ? 'text-indigo-600 border-indigo-200 bg-white' : 'text-gray-400 opacity-50'}">Edit</button><button type="button" ${canModify ? `onclick="window.clearOrganizerRound('${group.id}', '${round.id}')"` : 'disabled'} class="px-2.5 py-1.5 rounded-lg text-[10px] font-bold uppercase border ${canModify ? 'text-red-600 border-red-200 bg-white' : 'text-gray-400 opacity-50'}">Undo</button>` : ''}
+                            </td>
+                        </tr>`;
+                    }
+                    return `<tr class="border-b border-dashed border-gray-200 bg-gray-50/30"><td class="py-4 px-3 text-gray-400 text-sm">Rnd ${round.roundNumber}: ${window.formatShortDate(round.expectedDate)}</td><td colspan="${adminMode ? 5 : 2}" class="py-4 px-3 text-center text-xs text-gray-400 italic">Pending...</td><td class="py-4 px-3 text-right">${adminMode ? `<button onclick="window.setLoggingRoundOrg('${round.id}')" class="bg-emerald-100 text-emerald-700 hover:bg-emerald-200 px-4 py-2 rounded-lg text-[10px] font-bold uppercase">Run Auction</button>` : '<span class="text-[10px] text-gray-400 italic">Awaiting auction</span>'}</td></tr>`;
+                }).join('');
+
+                let sumB = 0, sumF = 0, sumN = 0;
+                const settlementRows = group.members.map(m => {
+                    let b = 0, f = 0;
+                    group.rounds.forEach(r => { const p = r.collections && r.collections[m.id]; if (p && typeof p === 'object' && p.isPaid) { b += Number(p.bonus) || 0; f += Number(p.fine) || 0; } });
+                    const n = b - f; sumB += b; sumF += f; sumN += n;
+                    return `<tr class="border-b border-gray-100"><td class="py-2.5 px-4 font-bold text-sm">${m.name}</td><td class="py-2.5 px-4 text-right text-green-600 font-bold">${window.formatMoney(b)}</td><td class="py-2.5 px-4 text-right text-red-500 font-bold">${window.formatMoney(f)}</td><td class="py-2.5 px-4 text-right font-bold ${n >= 0 ? 'text-green-600' : 'text-red-500'}">${n > 0 ? '+' : ''}${window.formatMoney(n)}</td></tr>`;
+                }).join('');
+                const totalsRow = `<tr class="bg-indigo-50/50 border-t-2 font-bold"><td class="py-3 px-4 text-xs uppercase">Total Accumulated</td><td class="py-3 px-4 text-right text-green-700">${window.formatMoney(sumB)}</td><td class="py-3 px-4 text-right text-red-600">${window.formatMoney(sumF)}</td><td class="py-3 px-4 text-right ${sumN >= 0 ? 'text-green-700' : 'text-red-600'}">${sumN > 0 ? '+' : ''}${window.formatMoney(sumN)}</td></tr>`;
+
+                return `
+                    <div id="org-group-card-${group.id}" data-group-card data-group-name="${String(group.name || '').toLowerCase().replace(/"/g, '&quot;')}" class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden mb-6 scroll-mt-6">
+                        <div class="p-6 flex flex-col md:flex-row justify-between items-start md:items-center bg-white border-b border-gray-100 gap-4">
+                            <div class="cursor-pointer flex-1" onclick="window.toggleGroupExpand('${group.id}')">
+                                <h4 class="text-xl font-bold text-gray-900 mb-1 flex items-center gap-2">${group.name} <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800">Pool: ${window.formatMoney(group.totalValue)}</span></h4>
+                                <div class="text-sm text-gray-500">👥 ${group.totalMembers} Members • <span class="${nextDate ? 'text-emerald-600 font-semibold' : 'text-gray-400'}">Next: ${nextDate ? window.formatShortDate(nextDate) : 'Completed'}</span></div>
+                            </div>
+                            ${adminMode ? `
+                                <div class="flex items-center gap-2 w-full md:w-auto">
+                                    <div class="text-right mr-3 hidden md:block"><span class="text-[10px] text-gray-400 uppercase font-bold block">Comm. Earned</span><span class="text-base font-bold text-emerald-600">${window.formatMoney(commTotal)}</span></div>
+                                    <button onclick="window.openMembersModal('${group.id}', event)" class="px-3 py-2 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg">Manage Members</button>
+                                    <button onclick="window.toggleGroupEdit('${group.id}', event)" class="px-3 py-2 text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 border border-gray-300 rounded-lg">Settings</button>
+                                </div>
+                            ` : ''}
+                        </div>
+                        <div class="${isExpanded ? 'block' : 'hidden'}">
+                            ${isEditing ? `
+                                <div class="bg-emerald-50/40 p-6 border-b border-emerald-100">
+                                    <form onsubmit="window.saveGroupSettings(event, '${group.id}')" class="grid grid-cols-2 md:grid-cols-5 gap-4">
+                                        <div><label class="block text-[11px] font-bold text-gray-500 uppercase mb-1">Name</label><input type="text" id="edit-org-name-${group.id}" value="${group.name}" class="w-full border rounded-lg p-2 text-sm"></div>
+                                        <div><label class="block text-[11px] font-bold text-gray-500 uppercase mb-1">Pool Base</label><input type="number" id="edit-org-val-${group.id}" value="${group.totalValue}" class="w-full border rounded-lg p-2 text-sm"></div>
+                                        <div><label class="block text-[11px] font-bold text-gray-500 uppercase mb-1">Comm %</label><input type="number" id="edit-org-comm-${group.id}" value="${group.commPercent}" step="0.1" class="w-full border rounded-lg p-2 text-sm"></div>
+                                        <div><label class="block text-[11px] font-bold text-gray-500 uppercase mb-1">Members</label><input type="number" id="edit-org-mem-${group.id}" value="${group.totalMembers}" min="2" class="w-full border rounded-lg p-2 text-sm"></div>
+                                        <div><label class="block text-[11px] font-bold text-gray-500 uppercase mb-1">Freq (M)</label><input type="number" id="edit-org-freq-${group.id}" value="${group.frequency || 1}" min="1" class="w-full border rounded-lg p-2 text-sm"></div>
+                                        <div class="col-span-2 md:col-span-5">
+                                            <label class="block text-[11px] font-bold text-gray-500 uppercase mb-1">Monthly Auction Discount Distribution</label>
+                                            <select id="edit-org-dist-${group.id}" class="w-full border rounded-lg p-2.5 text-sm bg-white">
+                                                <option value="true" ${group.includePreviousWinnersInCommission !== false ? 'selected' : ''}>Equally among all members (Standard)</option>
+                                                <option value="false" ${group.includePreviousWinnersInCommission === false ? 'selected' : ''}>Only among pending members</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-span-2 md:col-span-5 p-3 bg-white border rounded-xl">
+                                            <label class="flex items-center gap-2 text-sm font-bold text-gray-800 cursor-pointer">
+                                                <input type="checkbox" id="edit-org-enable-bf-${group.id}" ${group.enableBonusFine ? 'checked' : ''} onchange="document.getElementById('bf-cfg-${group.id}').classList.toggle('hidden', !this.checked)" class="w-4 h-4">
+                                                Track Late Payment Fines & Early Bonuses
+                                            </label>
+                                        </div>
+                                        <div id="bf-cfg-${group.id}" class="col-span-2 md:col-span-5 ${group.enableBonusFine ? 'block' : 'hidden'} p-4 bg-indigo-50/40 border border-indigo-100 rounded-xl grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            ${(() => { const bf = window.getBonusFineSettings(group); return `
+                                                <div><label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">Fixed Base Amount (₹)</label><input type="number" id="bf-fixed-${group.id}" value="${bf.fixedChitAmount}" class="w-full border rounded p-2 text-sm"></div>
+                                                <div><label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">Calc Period (days)</label><input type="number" id="bf-period-${group.id}" value="${bf.calculationPeriodDays}" class="w-full border rounded p-2 text-sm"></div>
+                                                <div><h6 class="text-[11px] font-bold text-indigo-700 uppercase">Bonus Slabs</h6>${window.renderSlabEditor(group.id, 'bonus', bf.bonusSlabs)}</div>
+                                                <div><h6 class="text-[11px] font-bold text-indigo-700 uppercase">Fine Slabs</h6>${window.renderSlabEditor(group.id, 'fine', bf.fineSlabs)}</div>
+                                            `; })()}
+                                        </div>
+                                        <div class="col-span-2 md:col-span-5 flex justify-end gap-2 mt-2"><button type="button" onclick="window.toggleGroupEdit('${group.id}')" class="px-4 py-2 text-sm bg-white border rounded-xl font-bold">Cancel</button><button type="submit" class="px-4 py-2 text-sm bg-emerald-600 text-white rounded-xl font-bold">Save Settings</button></div>
+                                    </form>
+                                </div>
+                            ` : ''}
+                            <div class="p-4 overflow-x-auto"><table class="w-full text-left border-collapse ${adminMode ? 'min-w-[900px]' : 'min-w-[540px]'}"><thead><tr class="text-[10px] text-gray-400 uppercase border-b border-gray-200"><th class="pb-3 px-3">Auction Date</th><th class="pb-3 px-3">Winner</th>${adminMode ? `<th class="pb-3 px-3 text-right">Total Discount</th><th class="pb-3 px-3 text-right">Winner Gets (Net)<div class="text-[9px] normal-case font-medium">*excludes winner's share</div></th>` : ''}<th class="pb-3 px-3 text-right">To Collect</th>${adminMode ? `<th class="pb-3 px-3 text-right">Organizer Comm.</th>` : ''}<th class="pb-3 px-3 text-right">Actions</th></tr></thead><tbody>${rowsHTML}</tbody></table></div>
+                            ${adminMode && group.enableBonusFine ? `
+                                <div class="px-6 pb-6">
+                                    <button type="button" onclick="window.toggleBonusFineSummary('${group.id}', event)" class="w-full flex justify-between items-center rounded-xl border border-gray-200 bg-gray-50 px-5 py-3 text-left"><span class="font-bold text-gray-800 text-sm">Member Bonus & Fine Summary</span><span class="text-xs font-bold text-indigo-600">${window.expandedBonusFineSummaries.has(group.id) ? 'Hide −' : 'View ＋'}</span></button>
+                                    <div class="${window.expandedBonusFineSummaries.has(group.id) ? 'block' : 'hidden'} mt-3 overflow-x-auto bg-white rounded-xl border border-gray-200">
+                                        <table class="w-full text-left border-collapse min-w-[420px]"><thead><tr class="text-[10px] text-gray-500 uppercase border-b bg-gray-50"><th class="py-3 px-4">Member</th><th class="py-3 px-4 text-right">Total Bonus</th><th class="py-3 px-4 text-right">Total Fine</th><th class="py-3 px-4 text-right">Net Balance</th></tr></thead><tbody>${settlementRows}${totalsRow}</tbody></table>
+                                    </div>
+                                </div>
+                            ` : ''}
+                            ${adminMode ? `<div class="bg-gray-50 px-6 py-3 border-t border-gray-100"><button onclick="window.deleteGroup('${group.id}', event)" class="text-[10px] text-gray-400 hover:text-red-600 font-bold uppercase">Delete Group</button></div>` : ''}
+                        </div>
+                    </div>`;
+            }).join('');
+            window.filterOrganizerGroups(window.organizerGroupSearch);
+        }
+    </script>
+</body>
+</html>

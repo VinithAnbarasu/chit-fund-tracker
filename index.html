@@ -4,1010 +4,231 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Chit Fund Tracker Hub</title>
-    <!-- App Icon / PWA Meta Tags -->
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏦</text></svg>">
     <meta name="theme-color" content="#4f46e5">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Chit Tracker">
-    
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script src="common.js"></script>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f9fafb; }
-        ::-webkit-scrollbar { width: 8px; height: 8px; }
-        ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
         .fade-in { animation: fadeIn 0.3s ease-in-out; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
     </style>
 </head>
 <body class="text-gray-800 h-screen flex flex-col">
 
-    <!-- Custom Modal for Alerts/Confirms -->
-    <div id="custom-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[150] flex items-center justify-center transition-opacity">
-        <div class="bg-white rounded-xl shadow-lg p-6 max-w-sm w-full mx-4">
-            <h3 id="modal-title" class="text-lg font-bold text-gray-900 mb-2">Notice</h3>
-            <p id="modal-message" class="text-sm text-gray-600 mb-6 whitespace-pre-wrap">Message goes here.</p>
-            <div class="flex justify-end gap-3">
-                <button id="modal-cancel" class="hidden px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">Cancel</button>
-                <button id="modal-confirm" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors">Confirm</button>
-            </div>
-        </div>
-    </div>
+    <header id="global-header" class="hidden"></header>
 
-    <!-- CREATE CHIT MODAL (Portfolio) -->
-    <div id="create-chit-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[120] flex items-center justify-center p-4 fade-in">
-        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
-            <div class="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-                <h3 class="text-xl font-bold text-gray-800">Start a New Chit</h3>
-                <button type="button" onclick="document.getElementById('create-chit-modal').classList.add('hidden')" class="text-gray-400 hover:text-gray-600">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                </button>
-            </div>
-            <div class="p-6">
-                <form id="create-chit-form" onsubmit="window.handleCreateChit(event)">
-                    <div class="mb-4"><label class="block text-sm font-medium text-gray-700 mb-1">Chit Name</label><input type="text" id="chit-name" required class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"></div>
-                    <div class="mb-4"><label class="block text-sm font-medium text-gray-700 mb-1">Total Base Price</label><input type="number" id="chit-base" required min="1" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"></div>
-                    <div class="mb-4"><label class="block text-sm font-medium text-gray-700 mb-1">Start Date</label><input type="date" id="chit-start" required class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"></div>
-                    <div class="grid grid-cols-2 gap-4 mb-6">
-                        <div><label class="block text-sm font-medium text-gray-700 mb-1">Total Rounds</label><input type="number" id="chit-rounds" required min="1" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"></div>
-                        <div><label class="block text-sm font-medium text-gray-700 mb-1">Freq (Months)</label><input type="number" id="chit-freq" required min="1" value="1" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"></div>
-                    </div>
-                    <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-4 rounded-lg shadow-sm transition-colors">Generate Tracker</button>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    <!-- CREATE GROUP MODAL (Organizer) -->
-    <div id="create-group-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[120] flex items-center justify-center p-4 fade-in">
-        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
-            <div class="p-5 border-b border-emerald-100 flex justify-between items-center bg-emerald-50">
-                <h3 class="text-xl font-bold text-emerald-900">Start a New Group</h3>
-                <button type="button" onclick="document.getElementById('create-group-modal').classList.add('hidden')" class="text-emerald-400 hover:text-emerald-700">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                </button>
-            </div>
-            <div class="p-6">
-                <form id="create-group-form" onsubmit="window.handleCreateGroup(event)">
-                    <div class="mb-4"><label class="block text-sm font-medium text-gray-700 mb-1">Group Name</label><input type="text" id="org-group-name" required class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500"></div>
-                    <div class="mb-4"><label class="block text-sm font-medium text-gray-700 mb-1">Total Pool Value (Base)</label><input type="number" id="org-group-value" required min="1" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500"></div>
-                    <div class="grid grid-cols-2 gap-4 mb-4">
-                        <div><label class="block text-sm font-medium text-gray-700 mb-1">Total Members</label><input type="number" id="org-group-members" required min="2" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500"></div>
-                        <div><label class="block text-sm font-medium text-gray-700 mb-1">Comm %</label><input type="number" id="org-group-comm" required min="0" max="100" step="0.1" value="5" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500"></div>
-                    </div>
-                    <div class="grid grid-cols-2 gap-4 mb-6">
-                        <div><label class="block text-sm font-medium text-gray-700 mb-1">Start Date</label><input type="date" id="org-group-start" required class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500"></div>
-                        <div><label class="block text-sm font-medium text-gray-700 mb-1">Freq (Months)</label><input type="number" id="org-group-freq" required min="1" value="1" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500"></div>
-                    </div>
-                    <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 px-4 rounded-lg shadow-sm transition-colors">Create Group</button>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    <!-- Collections Modal (Organizer) -->
-    <div id="collections-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[115] flex items-center justify-center p-4">
-        <div class="bg-white rounded-xl shadow-lg max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden">
-            <div class="bg-indigo-50 p-5 border-b border-indigo-100 flex justify-between items-center">
-                <div>
-                    <h3 id="collections-round-title" class="text-lg font-bold text-indigo-900">Round Collections</h3>
-                    <p id="collections-stats" class="text-sm font-semibold text-indigo-600 mt-1">0/0 Paid</p>
-                </div>
-                <button onclick="document.getElementById('collections-modal').classList.add('hidden')" class="text-indigo-400 hover:text-indigo-700 bg-indigo-100 hover:bg-indigo-200 p-2 rounded-lg transition-colors">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                </button>
-            </div>
-            <div id="collections-list-container" class="flex-1 overflow-y-auto p-4 space-y-2"></div>
-            <div class="p-4 border-t border-gray-100 bg-gray-50 flex justify-end">
-                <button type="button" onclick="document.getElementById('collections-modal').classList.add('hidden')" class="px-5 py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition-colors">Done</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Member Management Modal (Organizer) -->
-    <div id="members-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[110] flex items-center justify-center p-4">
-        <div class="bg-white rounded-xl shadow-lg max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden">
-            <div class="p-5 border-b border-gray-100 flex justify-between items-center">
-                <h3 class="text-lg font-bold text-gray-900">Manage Members</h3>
-                <button onclick="window.closeMembersModal()" class="text-gray-400 hover:text-gray-600">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                </button>
-            </div>
-            <div class="p-4 bg-yellow-50 text-yellow-800 text-xs border-b border-yellow-100">Ensure member names are correct before running auctions.</div>
-            <div id="members-list-container" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
-            <div class="p-4 border-t border-gray-100 flex justify-end gap-3">
-                <button type="button" onclick="window.closeMembersModal()" class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg">Close</button>
-                <button type="button" onclick="window.saveMembersList()" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg">Save Names</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- AUTHENTICATION SCREEN -->
+    <!-- AUTHENTICATION / INVITE ACTIVATION SCREEN -->
     <div id="auth-screen" class="flex-1 flex flex-col justify-center items-center px-4 bg-gray-50">
         <div class="w-full max-w-md bg-white p-8 rounded-2xl shadow-sm border border-gray-100">
             <div class="text-center mb-8">
                 <h1 class="text-3xl font-bold text-indigo-900 tracking-tight mb-2">Chit Fund Tracker</h1>
-                <p class="text-sm text-gray-500">Secure Cloud Sync Edition</p>
+                <p id="auth-subtitle" class="text-sm text-gray-500">Private Cloud Workspace</p>
             </div>
-            <form id="auth-form" onsubmit="window.handleAuth(event)" class="space-y-5">
+
+            <!-- Standard Login Form (Invite-Only) -->
+            <form id="auth-form" onsubmit="handleAuth(event)" class="space-y-5">
                 <div>
                     <label class="block text-sm font-semibold text-gray-700 mb-1">Email Address</label>
-                    <input type="email" id="auth-email" required class="w-full border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                    <input type="email" id="auth-email" required class="w-full border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-indigo-500 outline-none">
                 </div>
                 <div>
                     <label class="block text-sm font-semibold text-gray-700 mb-1">Password</label>
                     <div class="relative">
-                        <input type="password" id="auth-password" required minlength="6" class="w-full border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
-                        <button type="button" onclick="window.togglePasswordVisibility()" class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600">
-                            <svg id="eye-icon" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                        </button>
+                        <input type="password" id="auth-password" required minlength="6" class="w-full border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <button type="button" onclick="togglePassword('auth-password')" class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600">👁️</button>
                     </div>
-                    <div class="text-right mt-2"><button type="button" onclick="window.handleForgotPassword()" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium transition-colors">Forgot Password?</button></div>
+                    <div class="text-right mt-2">
+                        <button type="button" onclick="handleForgotPassword()" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium">Forgot Password?</button>
+                    </div>
                 </div>
                 <div id="auth-error" class="hidden text-red-500 text-sm font-medium text-center bg-red-50 p-3 rounded-lg border border-red-100"></div>
-                <div class="flex gap-4 pt-2">
-                    <button type="submit" onclick="window.authMode='login'" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-4 rounded-lg transition-colors shadow-sm">Login</button>
-                    <button type="submit" onclick="window.authMode='register'" class="flex-1 bg-white border-2 border-indigo-600 text-indigo-700 hover:bg-indigo-50 font-semibold py-3 px-4 rounded-lg transition-colors shadow-sm">Create Account</button>
+                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg transition-colors shadow-sm">Login</button>
+                <p class="text-xs text-center text-gray-400 mt-4">Access is by invitation only. Contact your administrator for an invite link.</p>
+            </form>
+
+            <!-- Invite Activation Form (Mandates Full Name + Email + Password) -->
+            <form id="invite-activation-form" onsubmit="handleActivateInvite(event)" class="hidden space-y-4">
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-800">
+                    <strong id="invite-banner-title">You've been invited!</strong>
+                    <p id="invite-banner-desc" class="mt-1"></p>
                 </div>
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Full Name <span class="text-red-500">*</span></label>
+                    <input type="text" id="invite-full-name" required placeholder="Enter your full name" class="w-full border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-emerald-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Invited Email <span class="text-red-500">*</span></label>
+                    <input type="email" id="invite-email-locked" readonly required class="w-full border border-gray-200 bg-gray-100 text-gray-600 rounded-lg p-3 outline-none cursor-not-allowed">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Create Password (min 6 chars) <span class="text-red-500">*</span></label>
+                    <input type="password" id="invite-password" required minlength="6" class="w-full border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-emerald-500 outline-none">
+                </div>
+                <div id="invite-error" class="hidden text-red-500 text-sm font-medium text-center bg-red-50 p-3 rounded-lg border border-red-100"></div>
+                <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-lg transition-colors shadow-sm">Activate Account & Login</button>
             </form>
         </div>
     </div>
 
-    <!-- GLOBAL HEADER (Visible when logged in) -->
-    <header id="global-header" class="hidden bg-indigo-900 text-white p-6 shadow-md flex-shrink-0 z-50 relative">
-        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-            <div>
-                <h1 class="text-2xl font-bold tracking-tight cursor-pointer hover:text-indigo-200 transition-colors flex items-center gap-2" onclick="window.switchScreen('hub')">
-                    <span class="text-3xl">🏦</span> Chit Fund Tracker Hub
-                </h1>
-                <p class="text-indigo-200 text-sm mt-1 flex items-center gap-2">
-                    <span class="w-2 h-2 rounded-full bg-green-400"></span> 
-                    <span id="user-display-email" class="font-semibold"></span>
-                </p>
-            </div>
-            <div class="flex items-center gap-3">
-                <button onclick="window.switchScreen('hub')" id="nav-hub-btn" class="hidden text-sm font-medium bg-indigo-800 hover:bg-indigo-700 px-4 py-2 rounded-lg border border-indigo-700 transition-colors">🏠 Hub</button>
-                
-                <input type="file" id="import-file" accept=".json" class="hidden" onchange="window.importData(event)">
-                <button id="import-btn" onclick="document.getElementById('import-file').click()" class="hidden bg-indigo-700 hover:bg-indigo-600 border border-indigo-500 px-4 py-2 rounded-lg font-medium text-sm transition-colors shadow-sm text-white flex items-center gap-2">
-                    <span>📂</span> Import JSON
-                </button>
-
-                <div class="relative group" id="export-dropdown-container">
-                    <button class="bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 px-4 py-2 rounded-lg font-medium text-sm transition-colors shadow-sm text-white flex items-center gap-2">
-                        Export / Import <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-                    </button>
-                    <div class="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
-                        <div class="p-2 space-y-1">
-                            <button onclick="window.exportData()" class="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-indigo-50 hover:text-indigo-700 rounded-lg flex items-center gap-2"><span>💾</span> Download Backup (JSON)</button>
-                            <div class="h-px bg-gray-100 my-1"></div>
-                            <button onclick="window.exportCSV()" class="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg flex items-center gap-2"><span>📊</span> Download Excel (CSV)</button>
-                            <button onclick="window.copyForGoogleSheets()" class="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg flex items-center gap-2"><span>📋</span> Copy for Google Sheets</button>
-                            <button onclick="window.shareCSV()" class="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700 rounded-lg flex items-center gap-2"><span>📤</span> Share Excel Report</button>
-                        </div>
-                    </div>
-                </div>
-                
-                <button onclick="window.handleSignOut()" class="bg-red-600 hover:bg-red-500 border border-red-500 px-4 py-2 rounded-lg font-medium text-sm transition-colors shadow-sm text-white">Sign Out</button>
-            </div>
-        </div>
-    </header>
-
-    <!-- HUB SCREEN (Updated UI to match provided image) -->
+    <!-- HUB SCREEN -->
     <div id="hub-screen" class="hidden flex-1 flex-col justify-center items-center p-6 fade-in bg-gray-50">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl w-full">
-            
-            <!-- Track My Portfolio Card -->
-            <div onclick="window.switchScreen('portfolio')" class="bg-white rounded-[24px] p-10 border border-gray-100 shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col items-center text-center group h-full">
+        <div id="hub-grid" class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl w-full">
+            <a href="portfolio.html" class="bg-white rounded-[24px] p-10 border border-gray-100 shadow-sm hover:shadow-xl transition-all flex flex-col items-center text-center group h-full transform hover:-translate-y-1">
                 <div class="w-[72px] h-[72px] bg-[#eef2ff] text-[#4f46e5] rounded-[20px] flex items-center justify-center mb-6">
                     <svg class="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                 </div>
                 <h3 class="text-[26px] font-bold text-gray-900 mb-4 tracking-tight">Track My Portfolio</h3>
                 <p class="text-gray-500 text-[15px] leading-relaxed mb-8 px-2 font-medium">Manage the chit funds you participate in, track your payouts, and monitor your cash flow.</p>
-                <div class="mt-auto">
-                    <span class="text-[#4f46e5] font-semibold group-hover:text-indigo-700 transition-colors">Open Portfolio &rarr;</span>
-                </div>
-            </div>
+                <div class="mt-auto"><span class="text-[#4f46e5] font-bold">Open Portfolio &rarr;</span></div>
+            </a>
 
-            <!-- Manage as Organizer Card -->
-            <div onclick="window.switchScreen('organizer')" class="bg-white rounded-[24px] p-10 border border-gray-100 shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col items-center text-center group h-full">
+            <a href="organizer.html" class="bg-white rounded-[24px] p-10 border border-gray-100 shadow-sm hover:shadow-xl transition-all flex flex-col items-center text-center group h-full transform hover:-translate-y-1">
                 <div class="w-[72px] h-[72px] bg-[#dcfce7] text-[#059669] rounded-[20px] flex items-center justify-center mb-6">
                     <svg class="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
                 </div>
-                <h3 class="text-[26px] font-bold text-gray-900 mb-4 tracking-tight">Manage as Organizer</h3>
-                <p class="text-gray-500 text-[15px] leading-relaxed mb-8 px-2 font-medium">Create groups, add members, run the monthly auction calculator, and track payouts.</p>
-                <div class="mt-auto">
-                    <span class="text-[#059669] font-semibold group-hover:text-emerald-700 transition-colors">Open Dashboard &rarr;</span>
-                </div>
-            </div>
+                <h3 class="text-[26px] font-bold text-gray-900 mb-4 tracking-tight">Company Workspace</h3>
+                <p class="text-gray-500 text-[15px] leading-relaxed mb-8 px-2 font-medium">Manage groups, run monthly auctions, invite staff, and approve member collections.</p>
+                <div class="mt-auto"><span class="text-[#059669] font-bold">Open Dashboard &rarr;</span></div>
+            </a>
 
+            <a id="hub-super-admin-card" href="super-admin.html" class="hidden md:col-span-2 bg-amber-50/70 rounded-[24px] p-8 border border-amber-200 shadow-sm hover:shadow-lg transition-all flex flex-col sm:flex-row items-center justify-between gap-6">
+                <div class="flex items-center gap-5 text-center sm:text-left">
+                    <div class="w-16 h-16 bg-amber-100 text-amber-700 rounded-2xl flex items-center justify-center text-3xl shrink-0">🏢</div>
+                    <div>
+                        <h3 class="text-xl font-bold text-amber-950">Manage Companies (Super Admin Directory)</h3>
+                        <p class="text-amber-800/80 text-sm mt-1">Onboard new companies, track invite status, and activate/disable workspaces.</p>
+                    </div>
+                </div>
+                <span class="px-5 py-2.5 bg-amber-500 text-amber-950 font-bold rounded-xl text-sm whitespace-nowrap">Open Directory &rarr;</span>
+            </a>
         </div>
     </div>
 
-    <!-- PORTFOLIO SCREEN -->
-    <div id="portfolio-screen" class="hidden flex-1 flex-col pb-20 overflow-y-auto fade-in">
-        <main class="max-w-7xl mx-auto mt-8 px-4 w-full">
-            <div class="flex justify-between items-center mb-6">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 bg-indigo-100 rounded-xl flex items-center justify-center text-indigo-700"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg></div>
-                    <h2 class="text-2xl font-bold text-gray-800">My Portfolio</h2>
-                </div>
-                <button type="button" onclick="document.getElementById('create-chit-modal').classList.remove('hidden')" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg shadow-sm transition-colors flex items-center gap-2">
-                    <span>➕</span> Start a New Chit
-                </button>
-            </div>
-            
-            <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Total Value</p><h2 class="text-3xl font-bold text-gray-800 mt-2" id="dash-value">0</h2><p class="text-xs text-gray-400 mt-1">Sum of all base prices</p></div>
-                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Total Paid</p><h2 class="text-3xl font-bold text-blue-600 mt-2" id="dash-paid">0</h2><p class="text-xs text-gray-400 mt-1">Out-of-pocket cash</p></div>
-                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Total Claimed</p><h2 class="text-3xl font-bold text-purple-600 mt-2" id="dash-claimed">0</h2><p class="text-xs text-gray-400 mt-1">Total payouts received</p></div>
-                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Diff (Saved)</p><h2 class="text-3xl font-bold mt-2 text-indigo-600" id="dash-profit">0</h2><p class="text-xs text-gray-400 mt-1">Expected vs Total Paid</p></div>
-            </section>
+    <script>
+        let activeInvite = null;
 
-            <section class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-8">
-                <div class="bg-white rounded-xl shadow-sm border p-3"><div class="flex justify-between items-center mb-2"><h3 class="text-[10px] uppercase font-bold text-gray-500">Upcoming Next Bid</h3><div id="active-badge" class="bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full font-bold text-[10px]">0 Active</div></div><div id="upcoming-container" class="flex gap-2 overflow-x-auto pb-1"></div></div>
-                <div class="bg-white rounded-xl shadow-sm border p-3"><h3 class="text-[10px] uppercase font-bold text-gray-500 mb-2">Cashflow Projection</h3><div id="monthly-projection-container" class="flex gap-2 overflow-x-auto pb-1"></div></div>
-            </section>
-
-            <div class="w-full">
-                <div id="chits-container" class="space-y-4"></div>
-                <div id="empty-state" class="hidden bg-white rounded-2xl border border-dashed border-gray-300 p-12 text-center">
-                    <p class="text-gray-500">No active investments found. Click "Start a New Chit" above.</p>
-                </div>
-            </div>
-        </main>
-    </div>
-
-    <!-- ORGANIZER SCREEN -->
-    <div id="organizer-screen" class="hidden flex-1 flex-col pb-20 overflow-y-auto fade-in bg-gray-50">
-        <main class="max-w-7xl mx-auto mt-8 px-4 w-full">
-            <div class="flex justify-between items-center mb-6">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 bg-emerald-100 rounded-xl flex items-center justify-center text-emerald-700"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg></div>
-                    <h2 class="text-2xl font-bold text-gray-800">Organizer Dashboard</h2>
-                </div>
-                <button type="button" onclick="document.getElementById('create-group-modal').classList.remove('hidden')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-4 rounded-lg shadow-sm transition-colors flex items-center gap-2">
-                    <span>➕</span> Start a New Group
-                </button>
-            </div>
-
-            <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                <div class="bg-white rounded-2xl shadow-sm border border-emerald-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Total Managed Vol.</p><h2 class="text-3xl font-bold text-gray-800 mt-2" id="org-dash-managed">0</h2><p class="text-xs text-gray-400 mt-1">Sum of all active pools</p></div>
-                <div class="bg-white rounded-2xl shadow-sm border border-emerald-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Active Groups</p><h2 class="text-3xl font-bold text-blue-600 mt-2" id="org-dash-active">0</h2><p class="text-xs text-gray-400 mt-1">Currently running chits</p></div>
-                <div class="bg-white rounded-2xl shadow-sm border border-emerald-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Total Commission</p><h2 class="text-3xl font-bold text-emerald-600 mt-2" id="org-dash-comm">0</h2><p class="text-xs text-gray-400 mt-1">Foreman earnings to date</p></div>
-                <div class="bg-white rounded-2xl shadow-sm border border-emerald-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Members Managed</p><h2 class="text-3xl font-bold mt-2 text-indigo-600" id="org-dash-members">0</h2><p class="text-xs text-gray-400 mt-1">Total participants across groups</p></div>
-            </section>
-
-            <div class="w-full">
-                <div id="org-groups-container" class="space-y-4"></div>
-                <div id="org-empty-state" class="hidden bg-white rounded-2xl border border-dashed border-gray-300 p-12 text-center">
-                    <p class="text-gray-500">No managed groups found. Click "Start a New Group" above to act as the foreman.</p>
-                </div>
-            </div>
-        </main>
-    </div>
-
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-        const myFirebaseConfig = {
-            apiKey: "AIzaSyDB9fqidvgimmzeR88Sck56yvC5l-pG0Ks",
-            authDomain: "chit-tracker-2k26.firebaseapp.com",
-            projectId: "chit-tracker-2k26",
-            storageBucket: "chit-tracker-2k26.firebasestorage.app",
-            messagingSenderId: "848988374395",
-            appId: "1:848988374395:web:55d0cbbba559baf7faa9de",
-            measurementId: "G-N046MFF6LZ"
-        };
-
-        let app, db, auth;
-        try {
-            app = initializeApp(myFirebaseConfig);
-            db = getFirestore(app);
-            auth = getAuth(app);
-        } catch (e) { console.error("Firebase setup error:", e); }
-
-        window.appData = { chits: [] }; 
-        window.organizerData = { groups: [] }; 
-        
-        window.expandedChits = new Set();
-        window.expandedGroups = new Set();
-        
-        window.currentUser = null;
-        window.authMode = 'login'; 
-        window.currentScreen = 'hub';
-
-        // Edit States
-        window.editingChitId = null; window.editingRoundId = null; window.editingDateRoundId = null;
-        window.editingGroupId = null; window.loggingRoundOrgId = null; window.editingMembersGroupId = null;
-        window.currentColGroupId = null; window.currentColRoundId = null;
-
-        if (auth) {
-            onAuthStateChanged(auth, (user) => {
-                if (user) {
-                    window.currentUser = user;
-                    document.getElementById('auth-screen').classList.add('hidden');
-                    document.getElementById('global-header').classList.remove('hidden');
-                    document.getElementById('user-display-email').innerText = user.email;
-                    document.getElementById('chit-start').value = new Date().toISOString().split('T')[0];
-                    document.getElementById('org-group-start').value = new Date().toISOString().split('T')[0];
-                    window.switchScreen('hub');
-                    loadDataFromCloud();
-                } else {
-                    window.currentUser = null;
-                    document.getElementById('global-header').classList.add('hidden');
-                    document.getElementById('hub-screen').classList.add('hidden');
-                    document.getElementById('portfolio-screen').classList.add('hidden');
-                    document.getElementById('organizer-screen').classList.add('hidden');
-                    document.getElementById('auth-screen').classList.remove('hidden');
+        async function checkInviteParam() {
+            const params = new URLSearchParams(window.location.search);
+            const code = params.get('invite');
+            if (!code) return;
+            try {
+                const snap = await window.db.collection('invites').doc(code).get();
+                if (!snap.exists || snap.data().used) {
+                    const err = document.getElementById('auth-error');
+                    err.innerText = "This invite link is invalid or has already been used.";
+                    err.classList.remove('hidden');
+                    return;
                 }
-            });
+                activeInvite = { code, ...snap.data() };
+                document.getElementById('auth-form').classList.add('hidden');
+                document.getElementById('invite-activation-form').classList.remove('hidden');
+                document.getElementById('auth-subtitle').innerText = "Complete Your Account Setup";
+                document.getElementById('invite-full-name').value = activeInvite.name || '';
+                document.getElementById('invite-email-locked').value = activeInvite.email;
+                document.getElementById('invite-banner-title').innerText = `Invited to ${activeInvite.companyName}`;
+                document.getElementById('invite-banner-desc').innerText = `Role: ${activeInvite.role === 'admin' ? 'Company Admin' : 'Employee (Collections)'}`;
+            } catch (e) { console.error("Invite error:", e); }
+        }
+        checkInviteParam();
+
+        function togglePassword(id) {
+            const el = document.getElementById(id);
+            el.type = el.type === 'password' ? 'text' : 'password';
         }
 
-        window.switchScreen = (screenName) => {
-            window.currentScreen = screenName;
-            document.getElementById('hub-screen').classList.add('hidden');
-            document.getElementById('portfolio-screen').classList.add('hidden');
-            document.getElementById('organizer-screen').classList.add('hidden');
-            
-            const navBtn = document.getElementById('nav-hub-btn');
-            const exportMenu = document.getElementById('export-dropdown-container');
-            const importBtn = document.getElementById('import-btn');
-
-            if (screenName === 'hub') {
-                document.getElementById('hub-screen').classList.remove('hidden');
-                document.getElementById('hub-screen').classList.add('flex');
-                navBtn.classList.add('hidden');
-                exportMenu.classList.add('hidden');
-                importBtn.classList.add('hidden');
-            } else if (screenName === 'portfolio') {
-                document.getElementById('portfolio-screen').classList.remove('hidden');
-                document.getElementById('portfolio-screen').classList.add('flex');
-                navBtn.classList.remove('hidden');
-                exportMenu.classList.remove('hidden');
-                importBtn.classList.remove('hidden');
-                renderApp();
-            } else if (screenName === 'organizer') {
-                document.getElementById('organizer-screen').classList.remove('hidden');
-                document.getElementById('organizer-screen').classList.add('flex');
-                navBtn.classList.remove('hidden');
-                exportMenu.classList.add('hidden'); 
-                importBtn.classList.add('hidden');
-                renderOrganizerApp();
-            }
-        };
-
-        window.handleAuth = async (e) => {
+        async function handleAuth(e) {
             e.preventDefault();
             const email = document.getElementById('auth-email').value;
             const password = document.getElementById('auth-password').value;
-            const errorDiv = document.getElementById('auth-error');
-            errorDiv.classList.add('hidden');
-            try { window.authMode === 'login' ? await signInWithEmailAndPassword(auth, email, password) : await createUserWithEmailAndPassword(auth, email, password); } 
-            catch (error) { errorDiv.innerText = error.message; errorDiv.classList.remove('hidden'); }
-        };
+            const errDiv = document.getElementById('auth-error');
+            errDiv.classList.add('hidden');
+            try {
+                await window.auth.signInWithEmailAndPassword(email, password);
+            } catch (error) {
+                errDiv.innerText = error.code === 'auth/invalid-credential' ? "Invalid email or password." : error.message;
+                errDiv.classList.remove('hidden');
+            }
+        }
 
-        window.togglePasswordVisibility = () => {
-            const input = document.getElementById('auth-password');
-            const icon = document.getElementById('eye-icon');
-            if (input.type === 'password') { input.type = 'text'; icon.classList.add('text-indigo-600'); } 
-            else { input.type = 'password'; icon.classList.remove('text-indigo-600'); }
-        };
+        async function handleActivateInvite(e) {
+            e.preventDefault();
+            if (!activeInvite) return;
+            const fullName = document.getElementById('invite-full-name').value.trim();
+            const password = document.getElementById('invite-password').value;
+            const errDiv = document.getElementById('invite-error');
+            errDiv.classList.add('hidden');
+            if (!fullName) {
+                errDiv.innerText = "Full Name is required.";
+                errDiv.classList.remove('hidden');
+                return;
+            }
+            try {
+                const cred = await window.auth.createUserWithEmailAndPassword(activeInvite.email, password);
+                const uid = cred.user.uid;
+                await window.db.collection('users').doc(uid).set({
+                    email: activeInvite.email,
+                    name: fullName,
+                    role: activeInvite.role,
+                    status: 'Active',
+                    companyId: activeInvite.companyId,
+                    companyName: activeInvite.companyName,
+                    createdAt: new Date().toISOString()
+                });
+                await window.db.collection('invites').doc(activeInvite.code).update({
+                    used: true, usedBy: uid, usedByName: fullName, usedAt: new Date().toISOString()
+                });
+                window.history.replaceState({}, document.title, window.location.pathname);
+                activeInvite = null;
+            } catch (err) {
+                errDiv.innerText = err.code === 'auth/email-already-in-use'
+                    ? "This email already has an account. Please log in normally."
+                    : err.message;
+                errDiv.classList.remove('hidden');
+            }
+        }
 
-        window.handleForgotPassword = async () => {
+        async function handleForgotPassword() {
             const email = document.getElementById('auth-email').value;
-            if(!email) { window.showModal("Email Required", "Please enter your email first."); return; }
-            try { await sendPasswordResetEmail(auth, email); window.showModal("Sent!", "Check your inbox for a reset link."); } 
-            catch (error) { window.showModal("Error", error.message); }
-        };
-
-        window.handleSignOut = () => { if(auth) signOut(auth); };
-
-        async function loadDataFromCloud() {
-            if (!window.currentUser || !db) return;
+            if (!email) { window.showModal("Email Required", "Please enter your email first."); return; }
             try {
-                const portRef = doc(db, 'users', window.currentUser.uid, 'chitData', 'portfolio');
-                const portSnap = await getDoc(portRef);
-                if (portSnap.exists()) { window.appData = portSnap.data(); if (!window.appData.chits) window.appData.chits = []; } 
-                else { window.appData = { chits: [] }; }
-                
-                const orgRef = doc(db, 'users', window.currentUser.uid, 'chitData', 'organizer');
-                const orgSnap = await getDoc(orgRef);
-                if (orgSnap.exists()) { window.organizerData = orgSnap.data(); if (!window.organizerData.groups) window.organizerData.groups = []; } 
-                else { window.organizerData = { groups: [] }; }
-                
-                if(window.currentScreen === 'portfolio') renderApp();
-                if(window.currentScreen === 'organizer') renderOrganizerApp();
-            } catch (e) { console.error("Load Error: ", e); }
+                await window.auth.sendPasswordResetEmail(email);
+                window.showModal("Sent!", "Check your inbox for a password reset link.");
+            } catch (err) {
+                window.showModal("Error", err.message);
+            }
         }
 
-        async function saveDataToCloud(type = 'portfolio') {
-            if (!window.currentUser || !db) return;
-            try {
-                if (type === 'portfolio' || type === 'both') { await setDoc(doc(db, 'users', window.currentUser.uid, 'chitData', 'portfolio'), window.appData); if(window.currentScreen==='portfolio') renderApp(); }
-                if (type === 'organizer' || type === 'both') { await setDoc(doc(db, 'users', window.currentUser.uid, 'chitData', 'organizer'), window.organizerData); if(window.currentScreen==='organizer') renderOrganizerApp(); }
-            } catch (e) { console.error("Save Error: ", e); window.showModal("Error", "Failed to save to cloud."); }
-        }
-
-        window.importData = (event) => {
-            const file = event.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                try {
-                    const importedData = JSON.parse(e.target.result);
-                    if (importedData && Array.isArray(importedData.chits)) {
-                        window.showModal("Import Backup", "This overwrites cloud data. Continue?", true, () => {
-                            window.appData = importedData;
-                            saveDataToCloud('portfolio'); 
-                        });
-                    }
-                } catch (err) {}
-            };
-            reader.readAsText(file);
-            event.target.value = ''; 
-        };
-
-        window.exportData = () => {
-            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(window.appData, null, 2));
-            const dlNode = document.createElement('a'); dlNode.setAttribute("href", dataStr); dlNode.setAttribute("download", `Backup_${new Date().toISOString().split('T')[0]}.json`);
-            document.body.appendChild(dlNode); dlNode.click(); dlNode.remove();
-        };
-
-        const generateCSVString = () => {
-            if (window.appData.chits.length === 0) return null;
-            let csv = "Portfolio,Status,Base Price,Total Rounds,Round Number,Scheduled Date,Amount Expected,Amount Paid,Commission Earned,Won Bid?,Amount Received\n";
-            window.appData.chits.forEach(chit => {
-                const perRoundBase = chit.basePrice / (chit.totalRounds || 1);
-                chit.rounds.forEach(r => {
-                    csv += `"${chit.name}",${chit.status},${chit.basePrice},${chit.totalRounds},${r.roundNumber},${r.expectedDate},${perRoundBase},${r.isLogged ? r.amountPaid : 0},${r.isLogged ? (perRoundBase - r.amountPaid) : 0},${r.won ? "Yes" : "No"},${r.isLogged ? (r.amountReceived || 0) : 0}\n`;
-                });
-            });
-            return csv;
-        };
-
-        window.exportCSV = () => {
-            const csv = generateCSVString();
-            if(!csv) { window.showModal("Empty", "No data to export."); return; }
-            const link = document.createElement("a"); link.setAttribute("href", encodeURI("data:text/csv;charset=utf-8," + csv));
-            link.setAttribute("download", `Report_${new Date().toISOString().split('T')[0]}.csv`);
-            document.body.appendChild(link); link.click(); document.body.removeChild(link);
-        };
-
-        window.copyForGoogleSheets = () => {
-            const csv = generateCSVString();
-            if(!csv) { window.showModal("Empty", "No data to copy."); return; }
-            const tsv = csv.replace(/,/g, '\t'); 
-            navigator.clipboard.writeText(tsv).then(() => {
-                window.showModal("Copied!", "Data copied successfully.\n\nOpen Google Sheets, click a cell, and press Paste (Ctrl+V)!");
-            }).catch(err => {
-                const textArea = document.createElement("textarea"); textArea.value = tsv; document.body.appendChild(textArea);
-                textArea.select(); document.execCommand("copy"); document.body.removeChild(textArea);
-                window.showModal("Copied!", "Data copied successfully.\n\nOpen Google Sheets, click a cell, and press Paste (Ctrl+V)!");
-            });
-        };
-
-        window.shareCSV = async () => {
-            const csv = generateCSVString();
-            if(!csv) { window.showModal("Empty", "No data to share."); return; }
-            const blob = new Blob([csv], { type: 'text/csv' });
-            const file = new File([blob], `Report_${new Date().toISOString().split('T')[0]}.csv`, { type: 'text/csv' });
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                try { await navigator.share({ files: [file], title: 'Chit Fund Report', text: 'Here is my latest Chit Fund portfolio report.' }); } 
-                catch (error) { console.log('Share failed', error); }
+        window.auth.onAuthStateChanged(async (user) => {
+            if (user) {
+                window.currentUser = user;
+                const res = await window.initUserProfile(user);
+                if (res.blocked) {
+                    const errDiv = document.getElementById('auth-error');
+                    errDiv.innerText = res.reason;
+                    errDiv.classList.remove('hidden');
+                    await window.auth.signOut();
+                    return;
+                }
+                if (window.userProfile.role === 'employee') {
+                    window.location.href = 'organizer.html';
+                    return;
+                }
+                document.getElementById('auth-screen').classList.add('hidden');
+                document.getElementById('global-header').classList.remove('hidden');
+                window.renderSharedHeader('hub');
+                document.getElementById('hub-screen').classList.remove('hidden');
+                document.getElementById('hub-screen').classList.add('flex');
+                document.getElementById('hub-super-admin-card').classList.toggle('hidden', window.userProfile.role !== 'super_admin');
             } else {
-                window.showModal("Share Unavailable", "Your browser does not support mobile sharing. Downloading the file instead...", false, window.exportCSV);
-                setTimeout(window.exportCSV, 2000);
+                document.getElementById('global-header').classList.add('hidden');
+                document.getElementById('hub-screen').classList.add('hidden');
+                document.getElementById('auth-screen').classList.remove('hidden');
             }
-        };
-
-        window.showModal = (title, message, isConfirm = false, onConfirm = null, isDanger = false) => {
-            document.getElementById('modal-title').innerText = title;
-            document.getElementById('modal-message').innerText = message;
-            const modal = document.getElementById('custom-modal');
-            const cancelBtn = document.getElementById('modal-cancel');
-            const confirmBtn = document.getElementById('modal-confirm');
-            
-            cancelBtn.className = isConfirm ? 'px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors' : 'hidden';
-            if(isConfirm) cancelBtn.onclick = () => modal.classList.add('hidden');
-            
-            if (isDanger) {
-                confirmBtn.className = 'px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors';
-            } else {
-                confirmBtn.className = 'px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors';
-            }
-            
-            confirmBtn.onclick = () => { modal.classList.add('hidden'); if (onConfirm) onConfirm(); };
-            modal.classList.remove('hidden');
-        };
-
-        const formatMoney = (amount) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount || 0);
-        const formatShortDate = (dateStr) => dateStr ? new Date(dateStr).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A';
-
-        // --- PORTFOLIO LOGIC ---
-        window.handleCreateChit = (e) => {
-            e.preventDefault();
-            const name = document.getElementById('chit-name').value;
-            const basePrice = parseFloat(document.getElementById('chit-base').value);
-            const startDate = new Date(document.getElementById('chit-start').value);
-            const totalRounds = parseInt(document.getElementById('chit-rounds').value) || 1;
-            const frequency = parseInt(document.getElementById('chit-freq').value) || 1;
-            const rounds = [];
-            for (let i = 0; i < totalRounds; i++) {
-                let expectedDate = new Date(startDate); expectedDate.setMonth(expectedDate.getMonth() + (i * frequency));
-                rounds.push({ id: Date.now().toString() + '-' + i, roundNumber: i + 1, expectedDate: expectedDate.toISOString().split('T')[0], isLogged: false, amountPaid: 0, won: false, amountReceived: 0 });
-            }
-            const newChit = { id: Date.now().toString(), name: name, basePrice: basePrice, totalRounds: totalRounds, frequency: frequency, status: 'Active', rounds: rounds };
-            window.appData.chits.push(newChit); window.expandedChits.add(newChit.id);
-            document.getElementById('create-chit-form').reset(); document.getElementById('chit-start').value = new Date().toISOString().split('T')[0];
-            document.getElementById('create-chit-modal').classList.add('hidden');
-            saveDataToCloud('portfolio');
-        };
-
-        window.toggleEditMode = (chitId, event) => { if (event) event.stopPropagation(); window.editingChitId = window.editingChitId === chitId ? null : chitId; window.editingRoundId = null; window.editingDateRoundId = null; if (window.editingChitId && !window.expandedChits.has(chitId)) window.expandedChits.add(chitId); renderApp(); };
-        window.saveChitEdits = (e, chitId) => { e.preventDefault(); const chit = window.appData.chits.find(c => c.id === chitId); if(chit) { chit.name = document.getElementById(`edit-name-${chitId}`).value; chit.basePrice = parseFloat(document.getElementById(`edit-base-${chitId}`).value); window.editingChitId = null; saveDataToCloud('portfolio'); } };
-        window.deleteChit = (chitId, event) => { event.stopPropagation(); window.showModal("Delete Portfolio?", "This action deletes the chit completely. This cannot be undone.", true, () => { window.appData.chits = window.appData.chits.filter(c => c.id !== chitId); saveDataToCloud('portfolio'); }, true); };
-        window.setEditingRound = (roundId) => { window.editingRoundId = window.editingRoundId === roundId ? null : roundId; window.editingDateRoundId = null; renderApp(); };
-        window.setEditingDateRound = (roundId) => { window.editingDateRoundId = window.editingDateRoundId === roundId ? null : roundId; window.editingRoundId = null; renderApp(); };
-        
-        window.saveRoundDetails = (e, chitId, roundId) => {
-            e.preventDefault(); const chit = window.appData.chits.find(c => c.id === chitId); const roundIndex = chit.rounds.findIndex(r => r.id === roundId);
-            if (roundIndex !== -1) {
-                const round = chit.rounds[roundIndex]; const newDateStr = document.getElementById(`log-date-${roundId}`).value;
-                round.expectedDate = newDateStr; round.amountPaid = parseFloat(document.getElementById(`log-paid-${roundId}`).value) || 0;
-                round.won = document.getElementById(`log-won-${roundId}`).checked; round.amountReceived = round.won ? (parseFloat(document.getElementById(`log-received-${roundId}`).value) || 0) : 0; round.isLogged = true;
-                const baseDate = new Date(newDateStr);
-                for (let i = roundIndex + 1; i < chit.rounds.length; i++) { if (!chit.rounds[i].isLogged) { let futureDate = new Date(baseDate); futureDate.setMonth(futureDate.getMonth() + ((i - roundIndex) * (chit.frequency || 1))); chit.rounds[i].expectedDate = futureDate.toISOString().split('T')[0]; } }
-                window.editingRoundId = null; saveDataToCloud('portfolio');
-            }
-        };
-
-        window.savePendingDate = (e, chitId, roundId) => {
-            e.preventDefault(); const chit = window.appData.chits.find(c => c.id === chitId); const roundIndex = chit.rounds.findIndex(r => r.id === roundId);
-            if (roundIndex !== -1) {
-                const newDateStr = document.getElementById(`pending-date-${roundId}`).value; chit.rounds[roundIndex].expectedDate = newDateStr; const baseDate = new Date(newDateStr);
-                for (let i = roundIndex + 1; i < chit.rounds.length; i++) { if (!chit.rounds[i].isLogged) { let futureDate = new Date(baseDate); futureDate.setMonth(futureDate.getMonth() + ((i - roundIndex) * (chit.frequency || 1))); chit.rounds[i].expectedDate = futureDate.toISOString().split('T')[0]; } }
-                window.editingDateRoundId = null; saveDataToCloud('portfolio');
-            }
-        };
-
-        window.clearRoundDetails = (chitId, roundId) => { window.showModal("Clear Data", "Revert to pending?", true, () => { const chit = window.appData.chits.find(c => c.id === chitId); const round = chit.rounds.find(r => r.id === roundId); if (round) { round.amountPaid = 0; round.won = false; round.amountReceived = 0; round.isLogged = false; window.editingRoundId = null; saveDataToCloud('portfolio'); } }); };
-        window.toggleExpand = (chitId) => { window.expandedChits.has(chitId) ? window.expandedChits.delete(chitId) : window.expandedChits.add(chitId); renderApp(); };
-        window.toggleStatus = (chitId, event) => { event.stopPropagation(); const chit = window.appData.chits.find(c => c.id === chitId); if(chit) { chit.status = chit.status === 'Active' ? 'Closed' : 'Active'; saveDataToCloud('portfolio'); } };
-
-        // --- ORGANIZER LOGIC ---
-        window.handleCreateGroup = (e) => {
-            e.preventDefault();
-            const name = document.getElementById('org-group-name').value;
-            const totalValue = parseFloat(document.getElementById('org-group-value').value);
-            const totalMembers = parseInt(document.getElementById('org-group-members').value) || 2;
-            const commPercent = parseFloat(document.getElementById('org-group-comm').value) || 0;
-            const startDate = new Date(document.getElementById('org-group-start').value);
-            const frequency = parseInt(document.getElementById('org-group-freq').value) || 1;
-
-            const baseShare = totalValue / totalMembers;
-            const members = Array.from({length: totalMembers}, (_, i) => ({ id: `m-${Date.now()}-${i}`, name: `Member ${i+1}`, hasWon: false }));
-            const rounds = Array.from({length: totalMembers}, (_, i) => {
-                let d = new Date(startDate); d.setMonth(d.getMonth() + (i * frequency));
-                return { id: `r-${Date.now()}-${i}`, roundNumber: i + 1, expectedDate: d.toISOString().split('T')[0], isConducted: false, winnerId: null, winnerName: '', winningBid: 0, winnerPayout: 0, collections: {} };
-            });
-
-            const newGroup = { id: `g-${Date.now()}`, name, totalValue, totalMembers, commPercent, baseShare, frequency, startDate: startDate.toISOString().split('T')[0], members, rounds };
-            window.organizerData.groups.push(newGroup); window.expandedGroups.add(newGroup.id);
-            document.getElementById('create-group-form').reset(); document.getElementById('org-group-start').value = new Date().toISOString().split('T')[0];
-            document.getElementById('create-group-modal').classList.add('hidden');
-            saveDataToCloud('organizer');
-        };
-
-        window.toggleGroupExpand = (groupId) => { window.expandedGroups.has(groupId) ? window.expandedGroups.delete(groupId) : window.expandedGroups.add(groupId); renderOrganizerApp(); };
-        window.deleteGroup = (groupId, event) => { event.stopPropagation(); window.showModal("Delete Group?", "This action deletes the group completely. This cannot be undone.", true, () => { window.organizerData.groups = window.organizerData.groups.filter(g => g.id !== groupId); saveDataToCloud('organizer'); }, true); };
-        window.toggleGroupEdit = (groupId, event) => { if(event) event.stopPropagation(); window.editingGroupId = window.editingGroupId === groupId ? null : groupId; renderOrganizerApp(); };
-        
-        window.saveGroupSettings = (e, groupId) => {
-            e.preventDefault();
-            const group = window.organizerData.groups.find(g => g.id === groupId);
-            if(!group) return;
-            group.name = document.getElementById(`edit-org-name-${groupId}`).value;
-            group.totalValue = parseFloat(document.getElementById(`edit-org-val-${groupId}`).value);
-            group.commPercent = parseFloat(document.getElementById(`edit-org-comm-${groupId}`).value);
-            const newMembersCount = parseInt(document.getElementById(`edit-org-mem-${groupId}`).value);
-            const newFreq = parseInt(document.getElementById(`edit-org-freq-${groupId}`).value) || 1;
-            
-            group.baseShare = group.totalValue / newMembersCount;
-            group.frequency = newFreq;
-
-            if (newMembersCount > group.totalMembers) {
-                for(let i = group.totalMembers; i < newMembersCount; i++) group.members.push({ id: `m-${Date.now()}-${i}`, name: `Member ${i+1}`, hasWon: false });
-                const lastRoundDate = new Date(group.rounds[group.rounds.length-1].expectedDate);
-                for(let i = group.totalMembers; i < newMembersCount; i++) {
-                    let d = new Date(lastRoundDate); d.setMonth(d.getMonth() + (group.frequency));
-                    group.rounds.push({ id: `r-${Date.now()}-${i}`, roundNumber: i + 1, expectedDate: d.toISOString().split('T')[0], isConducted: false, winnerId: null, winnerName: '', winningBid: 0, winnerPayout: 0, collections: {} });
-                    lastRoundDate.setTime(d.getTime());
-                }
-            } else if (newMembersCount < group.totalMembers) {
-                group.members = group.members.slice(0, newMembersCount);
-                group.rounds = group.rounds.slice(0, newMembersCount);
-            }
-            group.totalMembers = newMembersCount;
-            window.editingGroupId = null; saveDataToCloud('organizer');
-        };
-
-        window.openMembersModal = (groupId, event) => {
-            if(event) event.stopPropagation();
-            window.editingMembersGroupId = groupId;
-            const group = window.organizerData.groups.find(g => g.id === groupId);
-            const container = document.getElementById('members-list-container');
-            container.innerHTML = group.members.map((m, idx) => `
-                <div class="flex items-center gap-2">
-                    <span class="text-xs font-bold text-gray-400 w-6">${idx+1}.</span>
-                    <input type="text" id="mem-name-${m.id}" value="${m.name}" class="flex-1 border border-gray-300 rounded p-2 text-sm outline-none focus:border-indigo-500">
-                </div>
-            `).join('');
-            document.getElementById('members-modal').classList.remove('hidden');
-        };
-
-        window.closeMembersModal = () => { window.editingMembersGroupId = null; document.getElementById('members-modal').classList.add('hidden'); };
-        window.saveMembersList = () => {
-            const group = window.organizerData.groups.find(g => g.id === window.editingMembersGroupId);
-            group.members.forEach(m => { m.name = document.getElementById(`mem-name-${m.id}`).value || m.name; });
-            group.rounds.forEach(r => { if(r.winnerId) { const mem = group.members.find(m => m.id === r.winnerId); if(mem) r.winnerName = mem.name; } });
-            window.closeMembersModal(); saveDataToCloud('organizer');
-        };
-
-        window.setLoggingRoundOrg = (roundId) => { 
-            window.loggingRoundOrgId = window.loggingRoundOrgId === roundId ? null : roundId; 
-            renderOrganizerApp(); 
-            if (window.loggingRoundOrgId) {
-                for(let g of window.organizerData.groups) {
-                    if(g.rounds.some(r => r.id === roundId && r.winningBid)) {
-                        setTimeout(() => window.updateAuctionMath(g.id, roundId), 50); break;
-                    }
-                }
-            }
-        };
-
-        window.updateAuctionMath = (groupId, roundId) => {
-            const group = window.organizerData.groups.find(g => g.id === groupId);
-            const bidInput = document.getElementById(`org-bid-${roundId}`);
-            if(!group || !bidInput) return;
-            
-            const bid = parseFloat(bidInput.value) || 0;
-            const commAmount = group.totalValue * (group.commPercent / 100);
-            const totalDividend = bid - commAmount;
-            
-            const currentRound = group.rounds.find(r => r.id === roundId);
-            let pastWinnersCount = 0;
-            group.rounds.forEach(r => { if(r.isConducted && r.winnerId && r.roundNumber < currentRound.roundNumber && r.id !== currentRound.id) pastWinnersCount++; });
-            
-            const prizedCount = pastWinnersCount + 1; // including current round winner
-            const unprizedCount = group.totalMembers - prizedCount;
-            
-            const dividendPerUnprized = (unprizedCount > 0 && totalDividend > 0) ? (totalDividend / unprizedCount) : 0;
-            const unprizedPayable = group.baseShare - dividendPerUnprized;
-            const prizedPayable = group.baseShare; 
-            
-            const winnerPayout = group.totalValue - bid - prizedPayable; 
-
-            document.getElementById(`calc-comm-${roundId}`).innerText = formatMoney(commAmount);
-            document.getElementById(`calc-div-${roundId}`).innerText = formatMoney(dividendPerUnprized);
-            document.getElementById(`calc-pay-unprized-${roundId}`).innerText = formatMoney(unprizedPayable);
-            document.getElementById(`calc-pay-prized-${roundId}`).innerText = formatMoney(prizedPayable);
-            document.getElementById(`calc-win-${roundId}`).innerText = formatMoney(winnerPayout);
-
-            const labelUnprized = document.getElementById(`label-unprized-${roundId}`);
-            if (labelUnprized) labelUnprized.innerHTML = `Unprized<br>Pay (${unprizedCount})`;
-            const labelPrized = document.getElementById(`label-prized-${roundId}`);
-            if (labelPrized) labelPrized.innerHTML = `Prized<br>Pay (${prizedCount})`;
-        };
-
-        window.saveOrganizerRound = (e, groupId, roundId) => {
-            e.preventDefault();
-            const group = window.organizerData.groups.find(g => g.id === groupId);
-            const round = group.rounds.find(r => r.id === roundId);
-            
-            const winnerSelect = document.getElementById(`org-winner-${roundId}`);
-            if(winnerSelect.value === "") { alert("Please select a winner."); return; }
-            const winnerId = winnerSelect.value; const winnerName = winnerSelect.options[winnerSelect.selectedIndex].text;
-            const bid = parseFloat(document.getElementById(`org-bid-${roundId}`).value) || 0;
-            const actDate = document.getElementById(`org-date-${roundId}`).value;
-            
-            const commAmount = group.totalValue * (group.commPercent / 100);
-            const totalDividend = bid - commAmount;
-            
-            let pastWinnersCount = 0;
-            group.rounds.forEach(r => { if(r.isConducted && r.winnerId && r.roundNumber < round.roundNumber && r.id !== round.id) pastWinnersCount++; });
-            const prizedCount = pastWinnersCount + 1;
-            const unprizedCount = group.totalMembers - prizedCount;
-            const dividendPerUnprized = (unprizedCount > 0 && totalDividend > 0) ? (totalDividend / unprizedCount) : 0;
-            
-            if (round.winnerId && round.winnerId !== winnerId) { const oldM = group.members.find(m => m.id === round.winnerId); if(oldM) oldM.hasWon = false; }
-            const member = group.members.find(m => m.id === winnerId);
-            if(member) member.hasWon = true;
-
-            if (!round.collections) round.collections = {}; 
-
-            round.expectedDate = actDate; round.winnerId = winnerId; round.winnerName = winnerName; round.winningBid = bid;
-            round.commissionEarned = commAmount; round.dividendPerUnprized = dividendPerUnprized;
-            round.unprizedPayable = group.baseShare - dividendPerUnprized; round.prizedPayable = group.baseShare;
-            round.winnerPayout = group.totalValue - bid - group.baseShare; round.isConducted = true;
-            
-            window.loggingRoundOrgId = null; saveDataToCloud('organizer');
-        };
-
-        window.clearOrganizerRound = (groupId, roundId) => {
-            window.showModal("Undo Record", "Reset this auction?", true, () => {
-                const group = window.organizerData.groups.find(g => g.id === groupId);
-                const round = group.rounds.find(r => r.id === roundId);
-                if(round.winnerId) { const member = group.members.find(m => m.id === round.winnerId); if(member) member.hasWon = false; }
-                round.isConducted = false; round.winnerId = null; round.winnerName = ''; round.winningBid = 0; round.winnerPayout = 0; round.collections = {}; saveDataToCloud('organizer');
-            });
-        };
-
-        window.openCollectionsModal = (groupId, roundId) => {
-            window.currentColGroupId = groupId; window.currentColRoundId = roundId;
-            const group = window.organizerData.groups.find(g => g.id === groupId); const round = group.rounds.find(r => r.id === roundId);
-            if (!round.collections) round.collections = {};
-            
-            const container = document.getElementById('collections-list-container');
-            document.getElementById('collections-round-title').innerText = `Round ${round.roundNumber} Collections`;
-            
-            container.innerHTML = group.members.map(m => {
-                if (m.id === round.winnerId) return ''; 
-                const isPaid = round.collections[m.id] || false;
-                const wonRound = group.rounds.find(r => r.winnerId === m.id && r.isConducted);
-                const wonBeforeThis = wonRound && wonRound.roundNumber < round.roundNumber;
-                const amtDue = wonBeforeThis ? round.prizedPayable : round.unprizedPayable;
-                
-                return `
-                    <div class="flex items-center justify-between p-3 border ${isPaid ? 'border-green-200 bg-green-50/50' : 'border-gray-100 bg-white'} rounded-xl hover:shadow-md transition-shadow cursor-pointer" onclick="document.getElementById('chk-${m.id}').click()">
-                        <div>
-                            <p class="text-sm font-bold ${isPaid ? 'text-green-700 line-through opacity-70' : 'text-gray-800'}">${m.name}</p>
-                            <p class="text-xs ${isPaid ? 'text-green-600/70' : 'text-gray-500'} mt-0.5">Due: <span class="font-bold">${formatMoney(amtDue)}</span></p>
-                        </div>
-                        <input type="checkbox" id="chk-${m.id}" class="w-6 h-6 ${isPaid ? 'text-green-600 focus:ring-green-500' : 'text-indigo-600 focus:ring-indigo-500'} bg-gray-100 border-gray-300 rounded cursor-pointer transition-colors" ${isPaid ? 'checked' : ''} onclick="event.stopPropagation()" onchange="window.toggleCollectionStatus('${m.id}')">
-                    </div>`;
-            }).join('');
-            
-            document.getElementById('collections-modal').classList.remove('hidden'); window.updateCollectionStats();
-        };
-
-        window.toggleCollectionStatus = (memberId) => {
-            const group = window.organizerData.groups.find(g => g.id === window.currentColGroupId);
-            const round = group.rounds.find(r => r.id === window.currentColRoundId);
-            round.collections[memberId] = !round.collections[memberId]; saveDataToCloud('organizer');
-            window.openCollectionsModal(window.currentColGroupId, window.currentColRoundId); 
-        };
-
-        window.updateCollectionStats = () => {
-            const group = window.organizerData.groups.find(g => g.id === window.currentColGroupId); const round = group.rounds.find(r => r.id === window.currentColRoundId);
-            let collectedCount = 0, totalCount = 0;
-            group.members.forEach(m => {
-                if (m.id === round.winnerId) return;
-                totalCount++; if (round.collections[m.id]) collectedCount++;
-            });
-            const pct = totalCount === 0 ? 0 : Math.round((collectedCount/totalCount)*100);
-            document.getElementById('collections-stats').innerText = `${collectedCount}/${totalCount} Paid (${pct}%)`;
-        };
-
-        function renderApp() {
-            if(!window.currentUser || window.currentScreen !== 'portfolio') return;
-            
-            let totalBase = 0, totalExpectedBase = 0, totalPaid = 0, totalClaimed = 0, activeCount = 0;
-            window.appData.chits.forEach(chit => {
-                totalBase += chit.basePrice; if (chit.status === 'Active') activeCount++;
-                const perRoundBase = chit.basePrice / (chit.totalRounds || 1);
-                chit.rounds.forEach(round => { if (round.isLogged) { totalExpectedBase += perRoundBase; totalPaid += round.amountPaid; totalClaimed += round.amountReceived; } });
-            });
-            const totalDiff = totalExpectedBase - totalPaid;
-            document.getElementById('dash-value').innerText = formatMoney(totalBase); document.getElementById('dash-paid').innerText = formatMoney(totalPaid); document.getElementById('dash-claimed').innerText = formatMoney(totalClaimed);
-            const diffEl = document.getElementById('dash-profit'); diffEl.innerText = formatMoney(totalDiff); diffEl.className = `text-3xl font-bold mt-2 ${totalDiff > 0 ? 'text-green-600' : (totalDiff < 0 ? 'text-red-500' : 'text-indigo-600')}`;
-            document.getElementById('active-badge').innerText = `${activeCount} Active Chits`;
-
-            const upContainer = document.getElementById('upcoming-container');
-            const activeChits = window.appData.chits.filter(c => c.status === 'Active');
-            if (activeChits.length === 0) { upContainer.innerHTML = `<div class="bg-gray-50 border border-gray-200 rounded-xl p-4 text-center text-sm text-gray-500 w-full">No active chits.</div>`; }
-            else {
-                let upcoming = activeChits.map(chit => {
-                    const nextRound = chit.rounds.find(r => !r.isLogged);
-                    if (!nextRound) return { isComplete: true };
-                    return { chitId: chit.id, name: chit.name, nextDateObj: new Date(nextRound.expectedDate), expectedAmount: (chit.basePrice / (chit.totalRounds || 1)), isOverdue: new Date(nextRound.expectedDate) < new Date(), roundNumber: nextRound.roundNumber };
-                }).filter(item => !item.isComplete).sort((a, b) => a.nextDateObj - b.nextDateObj);
-                
-                if(upcoming.length === 0) upContainer.innerHTML = `<div class="bg-green-50 border border-green-200 rounded-xl p-4 text-center text-sm text-green-700 font-medium w-full">All fully logged!</div>`;
-                else {
-                    upContainer.innerHTML = upcoming.map(item => `<div class="${item.isOverdue ? 'bg-red-50 border-red-200' : 'bg-white border-gray-200'} rounded-xl shadow-sm border p-4 flex flex-col justify-between cursor-pointer min-w-[200px]" onclick="window.toggleExpand('${item.chitId}')"><div class="flex justify-between items-start mb-2"><h4 class="font-bold text-gray-800 text-sm truncate pr-2">${item.name}</h4><span class="text-xs bg-indigo-100 text-indigo-800 font-semibold px-2 py-0.5 rounded">Rnd ${item.roundNumber}</span></div><div><p class="text-xs text-gray-500 uppercase tracking-wider mb-1">Scheduled For</p><p class="text-lg ${item.isOverdue ? 'text-red-600 font-bold' : 'text-gray-800 font-semibold'}">${formatShortDate(item.nextDateObj)}</p><p class="text-xs text-gray-500 mt-1">Expected: <span class="font-medium text-gray-700">${formatMoney(item.expectedAmount)}</span></p></div></div>`).join('');
-                }
-            }
-
-            const projContainer = document.getElementById('monthly-projection-container');
-            const monthlyTotals = {}; const today = new Date(); const currentYearMonthVal = today.getFullYear() * 12 + today.getMonth();
-            activeChits.forEach(chit => {
-                const perRoundBase = chit.basePrice / (chit.totalRounds || 1);
-                chit.rounds.filter(r => !r.isLogged).forEach(round => {
-                    const projDate = new Date(round.expectedDate); let year = projDate.getFullYear(); let month = projDate.getMonth();
-                    if ((year * 12 + month) < currentYearMonthVal) { year = today.getFullYear(); month = today.getMonth(); }
-                    const key = `${year}-${String(month + 1).padStart(2, '0')}`;
-                    if (!monthlyTotals[key]) monthlyTotals[key] = { total: 0, dateObj: new Date(year, month, 1), chitCount: 0 };
-                    monthlyTotals[key].total += perRoundBase; monthlyTotals[key].chitCount += 1;
-                });
-            });
-            let projectionArray = Object.keys(monthlyTotals).map(k => monthlyTotals[k]).sort((a, b) => a.dateObj - b.dateObj).slice(0, 4);
-            if(projectionArray.length === 0) projContainer.innerHTML = `<div class="bg-gray-50 border border-gray-200 rounded-xl p-4 text-center text-sm text-gray-500 w-full">No projections.</div>`;
-            else {
-                projContainer.innerHTML = projectionArray.map((item, index) => `<div class="${index === 0 ? 'bg-indigo-600 text-white' : 'bg-indigo-50/70 border border-indigo-100 text-indigo-900'} rounded-xl p-5 shadow-sm flex flex-col justify-center items-center text-center min-w-[150px]"><p class="text-xs font-bold uppercase tracking-wider mb-1 ${index === 0 ? 'text-indigo-200' : 'text-indigo-500'}">${index === 0 ? 'Current Month' : item.dateObj.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</p><h4 class="text-2xl font-bold">${formatMoney(item.total)}</h4><p class="text-[11px] mt-1.5 font-medium ${index === 0 ? 'text-indigo-200' : 'text-indigo-500'}">${item.chitCount} expected</p></div>`).join('');
-            }
-
-            const chitsContainer = document.getElementById('chits-container'); const emptyState = document.getElementById('empty-state');
-            if (window.appData.chits.length === 0) { chitsContainer.innerHTML = ''; emptyState.classList.remove('hidden'); return; }
-            emptyState.classList.add('hidden');
-            
-            chitsContainer.innerHTML = [...window.appData.chits].sort((a, b) => (a.status === 'Active' ? -1 : 1)).map(chit => {
-                const perRoundBase = chit.basePrice / (chit.totalRounds || 1);
-                let chitPaid = 0; let expectedBaseSoFar = 0;
-                chit.rounds.forEach(r => { if (r.isLogged) { chitPaid += r.amountPaid; expectedBaseSoFar += perRoundBase; } });
-                const chitDiff = expectedBaseSoFar - chitPaid; const diffColor = chitDiff > 0 ? 'text-green-600' : (chitDiff < 0 ? 'text-red-500' : 'text-indigo-600');
-                const isExpanded = window.expandedChits.has(chit.id); const isActive = chit.status === 'Active';
-
-                const rowsHTML = chit.rounds.map(round => {
-                    const commissionEarned = perRoundBase - round.amountPaid;
-                    if (window.editingRoundId === round.id) {
-                        return `<tr class="bg-indigo-50 border-b border-indigo-100"><td colspan="7" class="p-4"><form onsubmit="window.saveRoundDetails(event, '${chit.id}', '${round.id}')" class="flex flex-col lg:flex-row items-end gap-3"><div class="flex-1 w-full text-sm font-semibold text-indigo-900 mt-2">Rnd ${round.roundNumber} <br><span class="text-xs text-indigo-500 font-normal">Expected: ${formatMoney(perRoundBase)}</span></div><div class="w-full lg:w-auto"><label class="block text-xs font-semibold text-gray-600 mb-1">Date</label><input type="date" id="log-date-${round.id}" value="${round.expectedDate}" required class="w-full lg:w-48 border border-gray-300 rounded p-2 text-sm outline-none"></div><div class="w-full lg:w-auto"><label class="block text-xs font-semibold text-gray-600 mb-1">Amount Paid</label><input type="number" id="log-paid-${round.id}" value="${round.isLogged ? round.amountPaid : ''}" required min="0" class="w-full lg:w-40 border border-gray-300 rounded p-2 text-sm outline-none"></div><div class="w-full lg:w-auto pb-2 flex items-center"><label class="flex items-center cursor-pointer"><input type="checkbox" id="log-won-${round.id}" ${round.won ? 'checked' : ''} onchange="document.getElementById('log-received-wrapper-${round.id}').classList.toggle('hidden', !this.checked)" class="w-5 h-5 text-purple-600 rounded"><span class="ml-2 text-sm font-medium text-gray-700">Won?</span></label></div><div id="log-received-wrapper-${round.id}" class="${round.won ? '' : 'hidden'} w-full lg:w-auto"><label class="block text-xs font-semibold text-purple-700 mb-1">Amt Received</label><input type="number" id="log-received-${round.id}" value="${round.amountReceived || ''}" min="0" class="w-full lg:w-40 border border-purple-300 bg-purple-50 rounded p-2 text-sm outline-none"></div><div class="flex gap-2 w-full lg:w-auto mt-2 lg:mt-0"><button type="button" onclick="window.setEditingRound(null)" class="px-4 py-2 text-sm bg-gray-200 rounded">Cancel</button><button type="submit" class="px-4 py-2 text-sm text-white bg-indigo-600 rounded">Save Details</button></div></form></td></tr>`;
-                    }
-                    if (window.editingDateRoundId === round.id) {
-                        return `<tr class="bg-gray-50 border-b border-gray-200"><td colspan="7" class="p-4"><form onsubmit="window.savePendingDate(event, '${chit.id}', '${round.id}')" class="flex gap-4 items-center"><span class="text-sm font-semibold w-20">Rnd ${round.roundNumber}</span><input type="date" id="pending-date-${round.id}" value="${round.expectedDate}" required class="border rounded p-2 text-sm"><button type="button" onclick="window.setEditingDateRound(null)" class="px-4 py-2 text-sm bg-gray-200 rounded">Cancel</button><button type="submit" class="px-4 py-2 text-sm text-white bg-indigo-600 rounded">Save Date</button></form></td></tr>`;
-                    }
-                    if (round.isLogged) {
-                        return `<tr class="border-b border-gray-50 hover:bg-gray-50/50"><td class="py-4 px-2 text-gray-600 text-sm">Rnd ${round.roundNumber}: ${formatShortDate(round.expectedDate)}</td><td class="py-4 px-2 text-right font-medium text-gray-500 text-sm">${formatMoney(perRoundBase)}</td><td class="py-4 px-2 text-right font-bold text-gray-800 text-sm">${formatMoney(round.amountPaid)}</td><td class="py-4 px-2 text-right font-bold ${commissionEarned > 0 ? 'text-green-600' : (commissionEarned < 0 ? 'text-red-500' : 'text-gray-500')} text-sm">${formatMoney(commissionEarned)}</td><td class="py-4 px-2 text-center">${round.won ? '<span class="bg-purple-100 text-purple-700 px-3 py-1 rounded text-xs font-bold">YES</span>' : '-'}</td><td class="py-4 px-2 text-right font-medium text-purple-600 text-sm">${round.won ? formatMoney(round.amountReceived) : '-'}</td><td class="py-4 px-2 text-right"><button onclick="window.setEditingRound('${round.id}')" class="text-indigo-600 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-3 py-1 rounded text-xs font-bold uppercase mr-2 transition-colors">Edit</button><button onclick="window.clearRoundDetails('${chit.id}', '${round.id}')" class="text-red-500 border border-red-200 bg-red-50 hover:bg-red-100 px-3 py-1 rounded text-xs font-bold uppercase transition-colors">Clear</button></td></tr>`;
-                    } else {
-                        return `<tr class="border-b border-dashed border-gray-200 bg-gray-50/30"><td class="py-4 px-2 text-gray-400 text-sm">Rnd ${round.roundNumber}: ${formatShortDate(round.expectedDate)}</td><td class="py-4 px-2 text-right font-medium text-gray-400 text-sm">${formatMoney(perRoundBase)}</td><td colspan="4" class="py-4 px-2 text-center text-xs text-gray-400 italic">Pending...</td><td class="py-4 px-2 text-right flex justify-end gap-2"><button onclick="window.setEditingDateRound('${round.id}')" class="text-gray-500 hover:text-indigo-600 text-xs font-bold uppercase py-1 px-2">Edit Date</button><button onclick="window.setEditingRound('${round.id}')" class="bg-indigo-100 text-indigo-700 hover:bg-indigo-200 px-4 py-1.5 rounded text-xs font-bold uppercase transition-colors">Log Details</button></td></tr>`;
-                    }
-                }).join('');
-
-                return `
-                    <div class="bg-white rounded-2xl shadow-sm border ${isActive ? 'border-indigo-100' : 'border-gray-200'} overflow-hidden">
-                        <div onclick="window.toggleExpand('${chit.id}')" class="p-6 flex flex-col md:flex-row justify-between items-start md:items-center bg-gray-50/50 hover:bg-gray-100 cursor-pointer select-none">
-                            <div class="flex-1 w-full">
-                                <div class="flex items-center gap-3 mb-1"><h4 class="text-xl font-bold text-gray-900">${chit.name}</h4><span class="px-2.5 py-1 rounded-full text-xs font-semibold ${isActive ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-600'}">${chit.status}</span></div>
-                                <div class="text-sm text-gray-500">Base: <span class="font-semibold text-gray-700">${formatMoney(chit.basePrice)}</span> • <span class="font-medium">${chit.totalRounds} Rounds</span></div>
-                            </div>
-                            <div class="mt-4 md:mt-0 flex flex-row items-center justify-between w-full md:w-auto gap-4 md:gap-8">
-                                <div class="flex flex-col md:items-end"><span class="text-xs text-gray-500 uppercase font-semibold mb-1">Paid / Expected</span><span class="text-lg font-bold text-blue-600">${formatMoney(chitPaid)} <span class="text-sm text-gray-400">/ ${formatMoney(expectedBaseSoFar)}</span></span></div>
-                                <div class="flex flex-col md:items-end"><span class="text-xs text-gray-500 uppercase font-semibold mb-1">Diff</span><span class="text-lg font-bold ${diffColor}">${formatMoney(chitDiff)}</span></div>
-                            </div>
-                        </div>
-                        <div class="${isExpanded ? 'block' : 'hidden'} border-t border-gray-100">
-                            ${window.editingChitId === chit.id ? `
-                                <div class="bg-indigo-50/70 p-6 border-b border-indigo-100"><form onsubmit="window.saveChitEdits(event, '${chit.id}')" class="flex items-end gap-4"><div class="flex-1"><label class="block text-xs font-semibold text-gray-600 mb-1">Name</label><input type="text" id="edit-name-${chit.id}" value="${chit.name}" required class="w-full border rounded p-2 text-sm"></div><div class="flex-1"><label class="block text-xs font-semibold text-gray-600 mb-1">Base Price</label><input type="number" id="edit-base-${chit.id}" value="${chit.basePrice}" required class="w-full border rounded p-2 text-sm"></div><button type="submit" class="bg-indigo-600 text-white text-sm font-semibold py-2 px-4 rounded mb-0.5">Save</button><button type="button" onclick="window.toggleEditMode('${chit.id}')" class="text-gray-500 text-sm mb-2">Cancel</button></form></div>
-                            ` : ''}
-                            <div class="p-6 overflow-x-auto"><table class="w-full text-left border-collapse min-w-[800px]"><thead><tr class="text-xs text-gray-500 uppercase border-b border-gray-200"><th class="pb-2 px-2">Date</th><th class="pb-2 px-2 text-right">Expected</th><th class="pb-2 px-2 text-right">Paid</th><th class="pb-2 px-2 text-right">Commission</th><th class="pb-2 px-2 text-center">Won?</th><th class="pb-2 px-2 text-right">Received</th><th class="pb-2 px-2"></th></tr></thead><tbody>${rowsHTML}</tbody></table></div>
-                            <div class="bg-gray-50 px-6 py-4 flex justify-between items-center rounded-b-2xl">
-                                <div><button onclick="window.deleteChit('${chit.id}', event)" class="text-xs text-gray-400 hover:text-red-600 mr-4 font-bold uppercase transition-colors">Delete</button><button onclick="window.toggleEditMode('${chit.id}', event)" class="text-xs font-bold uppercase text-indigo-600 hover:bg-indigo-100 px-3 py-1.5 rounded transition-colors">Edit Base</button></div>
-                                <button onclick="window.toggleStatus('${chit.id}', event)" class="text-xs font-bold uppercase px-4 py-2 rounded transition-colors ${isActive ? 'bg-gray-200 hover:bg-gray-300 text-gray-700' : 'bg-green-100 hover:bg-green-200 text-green-800'}">${isActive ? 'Mark Closed' : 'Re-open'}</button>
-                            </div>
-                        </div>
-                    </div>`;
-            }).join('');
-        }
-
-        function renderOrganizerApp() {
-            if(!window.currentUser || window.currentScreen !== 'organizer') return;
-
-            let totalManaged = 0, activeGroups = 0, totalComm = 0, totalMembers = 0;
-            window.organizerData.groups.forEach(g => {
-                totalManaged += g.totalValue; activeGroups++; totalMembers += g.totalMembers;
-                g.rounds.forEach(r => { if(r.isConducted) totalComm += r.commissionEarned; });
-            });
-            document.getElementById('org-dash-managed').innerText = formatMoney(totalManaged);
-            document.getElementById('org-dash-active').innerText = activeGroups;
-            document.getElementById('org-dash-comm').innerText = formatMoney(totalComm);
-            document.getElementById('org-dash-members').innerText = totalMembers;
-
-            const container = document.getElementById('org-groups-container');
-            const emptyState = document.getElementById('org-empty-state');
-            if (window.organizerData.groups.length === 0) { container.innerHTML = ''; emptyState.classList.remove('hidden'); return; }
-            emptyState.classList.add('hidden');
-
-            container.innerHTML = window.organizerData.groups.map(group => {
-                const isExpanded = window.expandedGroups.has(group.id);
-                const isEditing = window.editingGroupId === group.id;
-                
-                let commEarnedTotal = 0; let activeRounds = 0;
-                group.rounds.forEach(r => { if(r.isConducted) { commEarnedTotal += r.commissionEarned; activeRounds++; }});
-                
-                const rowsHTML = group.rounds.map(round => {
-                    const isLogging = window.loggingRoundOrgId === round.id;
-                    const hasSubsequentConducted = group.rounds.some(r => r.isConducted && r.roundNumber > round.roundNumber);
-                    const canModify = !hasSubsequentConducted;
-
-                    if (isLogging) {
-                        const availableMembers = group.members.filter(m => !m.hasWon || m.id === round.winnerId);
-                        let pastWinnersCount = 0; group.rounds.forEach(r => { if(r.isConducted && r.id !== round.id && r.roundNumber < round.roundNumber) pastWinnersCount++; });
-                        const initPrizedCount = pastWinnersCount + 1; const initUnprizedCount = group.totalMembers - initPrizedCount;
-
-                        return `
-                            <tr class="bg-emerald-50 border-b border-emerald-100">
-                                <td colspan="8" class="p-4">
-                                    <form onsubmit="window.saveOrganizerRound(event, '${group.id}', '${round.id}')" class="bg-white p-5 rounded-xl border border-emerald-200 shadow-md">
-                                        <div class="flex justify-between items-center mb-5 border-b border-gray-100 pb-3"><h4 class="font-bold text-emerald-800 text-lg">Round ${round.roundNumber} - Auction Calculator</h4><span class="text-xs text-gray-500 font-medium">Base Share: ${formatMoney(group.baseShare)}</span></div>
-                                        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-5">
-                                            <div><label class="block text-xs font-semibold text-gray-600 mb-1">Date</label><input type="date" id="org-date-${round.id}" value="${round.expectedDate}" required class="w-full border rounded-lg p-3 text-sm outline-none focus:border-emerald-500"></div>
-                                            <div><label class="block text-xs font-semibold text-gray-600 mb-1">Select Winner</label><select id="org-winner-${round.id}" required class="w-full border rounded-lg p-3 text-sm outline-none focus:border-emerald-500"><option value="">-- Choose Member --</option>${availableMembers.map(m => `<option value="${m.id}" ${round.winnerId === m.id ? 'selected' : ''}>${m.name}</option>`).join('')}</select></div>
-                                            <div><label class="block text-xs font-semibold text-gray-600 mb-1">Winning Bid (Discount left)</label><input type="number" id="org-bid-${round.id}" value="${round.winningBid || ''}" required oninput="window.updateAuctionMath('${group.id}', '${round.id}')" class="w-full border rounded-lg p-3 text-sm bg-emerald-50 focus:border-emerald-500 outline-none"></div>
-                                        </div>
-                                        <div class="bg-gray-50 border border-gray-100 rounded-xl p-4 grid grid-cols-2 md:grid-cols-5 gap-4 mb-5 text-center items-start">
-                                            <div class="bg-white p-3 rounded-lg shadow-sm border border-gray-100 h-full flex flex-col justify-center"><p class="text-[9px] text-gray-500 uppercase font-bold leading-tight">Your<br>Comm. (${group.commPercent}%)</p><p class="font-bold text-emerald-600 mt-2" id="calc-comm-${round.id}">₹0</p></div>
-                                            <div class="bg-white p-3 rounded-lg shadow-sm border border-gray-100 h-full flex flex-col justify-center"><p class="text-[9px] text-gray-500 uppercase font-bold leading-tight">Div Per<br>Unprized</p><p class="font-bold text-blue-600 mt-2" id="calc-div-${round.id}">₹0</p></div>
-                                            <div class="bg-white p-3 rounded-lg shadow-sm border-b-4 border-indigo-400 h-full flex flex-col justify-center"><p class="text-[9px] text-gray-500 uppercase font-bold leading-tight" id="label-unprized-${round.id}">Unprized<br>Pay (${initUnprizedCount})</p><p class="font-bold text-gray-900 mt-2" id="calc-pay-unprized-${round.id}">₹0</p></div>
-                                            <div class="bg-white p-3 rounded-lg shadow-sm border-b-4 border-gray-400 h-full flex flex-col justify-center"><p class="text-[9px] text-gray-500 uppercase font-bold leading-tight" id="label-prized-${round.id}">Prized<br>Pay (${initPrizedCount})</p><p class="font-bold text-gray-900 mt-2" id="calc-pay-prized-${round.id}">₹0</p></div>
-                                            <div class="bg-white p-3 rounded-lg shadow-sm border-b-4 border-purple-400 h-full flex flex-col justify-center"><p class="text-[9px] text-purple-700 uppercase font-bold leading-tight">Winner Gets<br>(Net Payout)</p><p class="text-[8px] text-gray-500 lowercase mt-0.5">*excludes winner's base amount</p><p class="font-bold text-purple-600 mt-2 text-lg" id="calc-win-${round.id}">₹0</p></div>
-                                        </div>
-                                        <div class="flex justify-end gap-3"><button type="button" onclick="window.setLoggingRoundOrg(null)" class="px-6 py-2.5 text-sm text-gray-700 bg-gray-200 hover:bg-gray-300 transition-colors rounded-lg font-bold">Cancel</button><button type="submit" class="px-6 py-2.5 text-sm text-white bg-emerald-600 hover:bg-emerald-700 transition-colors rounded-lg font-bold">Save & Lock</button></div>
-                                    </form>
-                                </td>
-                            </tr>`;
-                    }
-                    if (round.isConducted) {
-                        let collectedCount = 0, totalCount = 0;
-                        if (round.collections) { group.members.forEach(m => { if (m.id !== round.winnerId) { totalCount++; if (round.collections[m.id]) collectedCount++; }}); }
-                        const collectionPercent = totalCount === 0 ? 0 : Math.round((collectedCount / totalCount) * 100);
-                        const btnClass = collectionPercent === 100 ? 'text-green-700 border-green-300 bg-green-50 hover:bg-green-100' : 'text-indigo-700 border-indigo-300 bg-indigo-50 hover:bg-indigo-100';
-
-                        return `<tr class="border-b border-gray-100 hover:bg-gray-50/50">
-                            <td class="py-4 px-2 text-sm text-gray-700">Rnd ${round.roundNumber}: ${formatShortDate(round.expectedDate)}</td>
-                            <td class="py-4 px-2 text-sm font-bold text-gray-800">${round.winnerName}</td>
-                            <td class="py-4 px-2 text-sm text-right text-red-500 font-bold">${formatMoney(round.winningBid)}</td>
-                            <td class="py-4 px-2 text-sm text-right font-bold text-purple-600">${formatMoney(round.winnerPayout)}</td>
-                            <td class="py-4 px-2 text-sm text-right"><div class="text-xs text-gray-500">Unprized: <span class="font-bold text-gray-800">${formatMoney(round.unprizedPayable)}</span></div><div class="text-[10px] text-gray-400">Prized: ${formatMoney(round.prizedPayable)}</div></td>
-                            <td class="py-4 px-2 text-sm text-right font-bold text-emerald-600">${formatMoney(round.commissionEarned)}</td>
-                            <td class="py-4 px-2 text-right">
-                                <button type="button" onclick="window.openCollectionsModal('${group.id}', '${round.id}')" class="${btnClass} border transition-colors px-3 py-1.5 rounded text-[10px] font-bold uppercase mr-2">Coll. (${collectedCount}/${totalCount} - ${collectionPercent}%)</button>
-                                <button type="button" ${canModify ? `onclick="window.setLoggingRoundOrg('${round.id}')"` : 'disabled'} class="${canModify ? 'text-gray-600 border border-gray-300 hover:bg-gray-100' : 'text-gray-400 border border-gray-200 bg-gray-50 cursor-not-allowed opacity-50'} transition-colors px-3 py-1.5 rounded text-[10px] font-bold uppercase mr-2" ${canModify ? '' : 'title="Undo subsequent rounds first"'}>Edit</button>
-                                <button type="button" ${canModify ? `onclick="window.clearOrganizerRound('${group.id}', '${round.id}')"` : 'disabled'} class="${canModify ? 'text-red-500 border border-red-300 bg-red-50 hover:bg-red-100' : 'text-gray-400 border border-gray-200 bg-gray-50 cursor-not-allowed opacity-50'} transition-colors px-3 py-1.5 rounded text-[10px] font-bold uppercase" ${canModify ? '' : 'title="Undo subsequent rounds first"'}>Undo</button>
-                            </td>
-                        </tr>`;
-                    } else {
-                        return `<tr class="border-b border-dashed border-gray-200 bg-gray-50/30"><td class="py-4 px-2 text-gray-400 text-sm">Rnd ${round.roundNumber}: ${formatShortDate(round.expectedDate)}</td><td colspan="5" class="py-4 px-2 text-center text-xs text-gray-400 italic">Pending...</td><td class="py-4 px-2 text-right"><button onclick="window.setLoggingRoundOrg('${round.id}')" class="bg-emerald-100 text-emerald-700 hover:bg-emerald-200 transition-colors px-4 py-2 rounded text-xs font-bold uppercase">Run Auction</button></td></tr>`;
-                    }
-                }).join('');
-
-                return `
-                    <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden mb-4">
-                        <div onclick="window.toggleGroupExpand('${group.id}')" class="p-6 flex justify-between items-center bg-gray-50 hover:bg-gray-100 cursor-pointer transition-colors">
-                            <div>
-                                <h4 class="text-xl font-bold text-gray-900 mb-1">${group.name}</h4>
-                                <div class="text-sm text-gray-500">Pool: <span class="font-bold text-gray-700">${formatMoney(group.totalValue)}</span> • ${group.totalMembers} Members</div>
-                            </div>
-                            <div class="text-right">
-                                <span class="text-xs text-gray-500 uppercase font-semibold block mb-1">Your Earnings</span>
-                                <span class="text-lg font-bold text-emerald-600">${formatMoney(commEarnedTotal)}</span>
-                            </div>
-                        </div>
-                        <div class="${isExpanded ? 'block' : 'hidden'} border-t border-gray-100">
-                            ${isEditing ? `
-                                <div class="bg-emerald-50/70 p-6 border-b border-emerald-100">
-                                    <h4 class="font-bold text-emerald-800 mb-4">Edit Group Settings</h4>
-                                    <form onsubmit="window.saveGroupSettings(event, '${group.id}')" class="grid grid-cols-2 md:grid-cols-5 gap-4">
-                                        <div class="col-span-2 md:col-span-1"><label class="block text-xs font-semibold text-gray-600 mb-1">Name</label><input type="text" id="edit-org-name-${group.id}" value="${group.name}" class="w-full border rounded p-2 text-sm outline-none focus:border-emerald-500"></div>
-                                        <div><label class="block text-xs font-semibold text-gray-600 mb-1">Pool Base</label><input type="number" id="edit-org-val-${group.id}" value="${group.totalValue}" class="w-full border rounded p-2 text-sm outline-none focus:border-emerald-500"></div>
-                                        <div><label class="block text-xs font-semibold text-gray-600 mb-1">Comm %</label><input type="number" id="edit-org-comm-${group.id}" value="${group.commPercent}" step="0.1" class="w-full border rounded p-2 text-sm outline-none focus:border-emerald-500"></div>
-                                        <div><label class="block text-xs font-semibold text-gray-600 mb-1">Members</label><input type="number" id="edit-org-mem-${group.id}" value="${group.totalMembers}" min="2" class="w-full border rounded p-2 text-sm outline-none focus:border-emerald-500"></div>
-                                        <div><label class="block text-xs font-semibold text-gray-600 mb-1">Freq (M)</label><input type="number" id="edit-org-freq-${group.id}" value="${group.frequency || 1}" min="1" class="w-full border rounded p-2 text-sm outline-none focus:border-emerald-500"></div>
-                                        <div class="col-span-2 md:col-span-5 flex justify-end gap-2 mt-2"><button type="button" onclick="window.toggleGroupEdit('${group.id}')" class="px-4 py-2 text-sm bg-gray-200 hover:bg-gray-300 rounded font-bold transition-colors">Cancel</button><button type="submit" class="px-4 py-2 text-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold transition-colors">Save Settings</button></div>
-                                    </form>
-                                    <p class="text-xs text-gray-500 mt-2">*Note: Changing members updates future rounds. Base Share will recalculate automatically.</p>
-                                </div>
-                            ` : ''}
-                            <div class="p-6 overflow-x-auto"><table class="w-full text-left border-collapse min-w-[900px]"><thead><tr class="text-xs text-gray-500 uppercase border-b border-gray-200"><th class="pb-2 px-2">Date</th><th class="pb-2 px-2">Winner</th><th class="pb-2 px-2 text-right">Bid/Discount</th><th class="pb-2 px-2 text-right">Winner Payout</th><th class="pb-2 px-2 text-right">To Collect</th><th class="pb-2 px-2 text-right">Your Comm.</th><th class="pb-2 px-2 text-right">Actions</th></tr></thead><tbody>${rowsHTML}</tbody></table></div>
-                            <div class="bg-gray-50 px-6 py-4 flex justify-between items-center rounded-b-2xl">
-                                <div><button onclick="window.deleteGroup('${group.id}', event)" class="text-xs text-gray-400 hover:text-red-600 mr-4 font-bold uppercase transition-colors">Delete Group</button><button onclick="window.toggleGroupEdit('${group.id}', event)" class="text-xs font-bold uppercase text-emerald-600 mr-4 transition-colors hover:bg-emerald-100 px-3 py-1.5 rounded">Edit Settings</button><button onclick="window.openMembersModal('${group.id}', event)" class="text-xs font-bold uppercase bg-gray-200 hover:bg-gray-300 text-gray-800 px-3 py-1.5 rounded transition-colors">Manage Members</button></div>
-                            </div>
-                        </div>
-                    </div>`;
-            }).join('');
-        }
+        });
     </script>
 </body>
 </html>

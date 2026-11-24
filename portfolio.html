@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Portfolio — Chit Fund Tracker</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏦</text></svg>">
+    <meta name="theme-color" content="#4f46e5">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script src="common.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f9fafb; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="text-gray-800 h-screen flex flex-col">
+
+    <header id="global-header"></header>
+
+    <!-- CREATE CHIT MODAL -->
+    <div id="create-chit-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[120] flex items-center justify-center p-4 fade-in">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50 shrink-0">
+                <h3 class="text-xl font-bold text-gray-800">Start a New Chit</h3>
+                <button type="button" onclick="document.getElementById('create-chit-modal').classList.add('hidden')" class="text-gray-400 hover:text-gray-600 rounded-full p-1">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div class="p-6 overflow-y-auto">
+                <form id="create-chit-form" onsubmit="handleCreateChit(event)">
+                    <div class="mb-4"><label class="block text-sm font-semibold text-gray-700 mb-1">Chit Name</label><input type="text" id="chit-name" required class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                    <div class="mb-4"><label class="block text-sm font-semibold text-gray-700 mb-1">Total Base Price</label><input type="text" id="chit-base" required inputmode="numeric" autocomplete="off" placeholder="e.g. 5,00,000" oninput="window.formatIndianNumberInput(this)" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                    <div class="mb-4"><label class="block text-sm font-semibold text-gray-700 mb-1">Start Date</label><input type="date" id="chit-start" required class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                    <div class="grid grid-cols-2 gap-4 mb-6">
+                        <div><label class="block text-sm font-semibold text-gray-700 mb-1">Total Rounds</label><input type="number" id="chit-rounds" required min="1" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-sm font-semibold text-gray-700 mb-1">Freq (Months)</label><input type="number" id="chit-freq" required min="1" value="1" class="w-full border border-gray-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                    </div>
+                    <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg shadow-md">Generate Tracker</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex-1 flex flex-col pb-20 overflow-y-auto fade-in">
+        <main class="max-w-7xl mx-auto mt-8 px-4 w-full">
+            <div class="flex justify-between items-center mb-6">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-indigo-100 rounded-xl flex items-center justify-center text-indigo-700">💰</div>
+                    <h2 class="text-2xl font-bold text-gray-800 tracking-tight">My Portfolio</h2>
+                </div>
+                <button type="button" onclick="document.getElementById('create-chit-modal').classList.remove('hidden')" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-5 rounded-xl shadow flex items-center gap-2">
+                    <span>➕</span> Start a New Chit
+                </button>
+            </div>
+
+            <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Total Value</p><h2 class="text-3xl font-bold text-gray-800 mt-2" id="dash-value">₹0</h2><p class="text-xs text-gray-400 mt-1">Sum of all base prices</p></div>
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Total Paid</p><h2 class="text-3xl font-bold text-blue-600 mt-2" id="dash-paid">₹0</h2><p class="text-xs text-gray-400 mt-1">Out-of-pocket cash</p></div>
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Total Claimed</p><h2 class="text-3xl font-bold text-purple-600 mt-2" id="dash-claimed">₹0</h2><p class="text-xs text-gray-400 mt-1">Total payouts received</p></div>
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6"><p class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Diff (Saved)</p><h2 class="text-3xl font-bold mt-2 text-indigo-600" id="dash-profit">₹0</h2><p class="text-xs text-gray-400 mt-1">Expected vs Total Paid</p></div>
+            </section>
+
+            <section class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-8">
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4">
+                    <div class="flex justify-between items-center mb-3"><h3 class="text-xs uppercase font-bold text-gray-500 tracking-wider">Upcoming Next Bid</h3><div id="active-badge" class="bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full font-bold text-[10px]">0 Active</div></div>
+                    <div id="upcoming-container" class="flex gap-3 overflow-x-auto pb-2"></div>
+                </div>
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4">
+                    <h3 class="text-xs uppercase font-bold text-gray-500 tracking-wider mb-3">Cashflow Projection</h3>
+                    <div id="monthly-projection-container" class="flex gap-3 overflow-x-auto pb-2"></div>
+                </div>
+            </section>
+
+            <div class="w-full">
+                <div id="chits-container" class="space-y-5"></div>
+                <div id="empty-state" class="hidden bg-white rounded-2xl border-2 border-dashed border-gray-300 p-16 text-center">
+                    <div class="text-5xl mb-4">📈</div>
+                    <h3 class="text-lg font-bold text-gray-800 mb-2">No active investments found</h3>
+                    <p class="text-gray-500 font-medium">Click "Start a New Chit" above to begin tracking your portfolio.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        window.appData = { chits: [] };
+        window.expandedChits = new Set();
+        window.editingChitId = null;
+        window.editingRoundId = null;
+        window.editingDateRoundId = null;
+
+        window.requireAuth({
+            page: 'portfolio',
+            allowRoles: ['super_admin', 'admin'],
+            onReady: async () => {
+                document.getElementById('chit-start').value = new Date().toISOString().split('T')[0];
+                await loadPortfolio();
+            }
+        });
+
+        async function loadPortfolio() {
+            try {
+                const snap = await window.db.collection('users').doc(window.currentUser.uid).collection('chitData').doc('portfolio').get();
+                window.appData = snap.exists ? (snap.data() || { chits: [] }) : { chits: [] };
+                if (!window.appData.chits) window.appData.chits = [];
+                renderApp();
+            } catch (e) { console.error("Portfolio load error:", e); }
+        }
+
+        async function savePortfolio() {
+            try {
+                await window.db.collection('users').doc(window.currentUser.uid).collection('chitData').doc('portfolio').set(window.appData);
+                renderApp();
+            } catch (e) { window.showModal("Error", "Failed to save portfolio to cloud."); }
+        }
+
+        function handleCreateChit(e) {
+            e.preventDefault();
+            const name = document.getElementById('chit-name').value.trim();
+            const basePrice = window.parseIndianNumber(document.getElementById('chit-base').value);
+            if (!basePrice || basePrice <= 0) { window.showModal("Invalid Amount", "Enter a valid base price."); return; }
+            const startDate = new Date(document.getElementById('chit-start').value);
+            const totalRounds = parseInt(document.getElementById('chit-rounds').value) || 1;
+            const frequency = parseInt(document.getElementById('chit-freq').value) || 1;
+            const rounds = Array.from({ length: totalRounds }, (_, i) => {
+                let d = new Date(startDate); d.setMonth(d.getMonth() + (i * frequency));
+                return { id: Date.now().toString() + '-' + i, roundNumber: i + 1, expectedDate: d.toISOString().split('T')[0], isLogged: false, amountPaid: 0, won: false, amountReceived: 0 };
+            });
+            const newChit = { id: Date.now().toString(), name, basePrice, totalRounds, frequency, status: 'Active', rounds };
+            window.appData.chits.push(newChit);
+            window.expandedChits.add(newChit.id);
+            document.getElementById('create-chit-form').reset();
+            document.getElementById('chit-start').value = new Date().toISOString().split('T')[0];
+            document.getElementById('create-chit-modal').classList.add('hidden');
+            savePortfolio();
+        }
+
+        window.toggleEditMode = (chitId, event) => { if (event) event.stopPropagation(); window.editingChitId = window.editingChitId === chitId ? null : chitId; window.editingRoundId = null; window.editingDateRoundId = null; if (window.editingChitId) window.expandedChits.add(chitId); renderApp(); };
+        window.saveChitEdits = (e, chitId) => { e.preventDefault(); const c = window.appData.chits.find(x => x.id === chitId); if (c) { c.name = document.getElementById(`edit-name-${chitId}`).value; c.basePrice = parseFloat(document.getElementById(`edit-base-${chitId}`).value); window.editingChitId = null; savePortfolio(); } };
+        window.deleteChit = (chitId, event) => { event.stopPropagation(); window.showModal("Delete Portfolio?", "This deletes the chit permanently.", true, () => { window.appData.chits = window.appData.chits.filter(c => c.id !== chitId); savePortfolio(); }, true); };
+        window.setEditingRound = (roundId) => { window.editingRoundId = window.editingRoundId === roundId ? null : roundId; window.editingDateRoundId = null; renderApp(); };
+        window.setEditingDateRound = (roundId) => { window.editingDateRoundId = window.editingDateRoundId === roundId ? null : roundId; window.editingRoundId = null; renderApp(); };
+        window.toggleExpand = (chitId) => { window.expandedChits.has(chitId) ? window.expandedChits.delete(chitId) : window.expandedChits.add(chitId); renderApp(); };
+        window.toggleStatus = (chitId, event) => { event.stopPropagation(); const c = window.appData.chits.find(x => x.id === chitId); if (c) { c.status = c.status === 'Active' ? 'Closed' : 'Active'; savePortfolio(); } };
+
+        window.saveRoundDetails = (e, chitId, roundId) => {
+            e.preventDefault();
+            const chit = window.appData.chits.find(c => c.id === chitId);
+            const idx = chit.rounds.findIndex(r => r.id === roundId);
+            if (idx !== -1) {
+                const r = chit.rounds[idx];
+                const newDateStr = document.getElementById(`log-date-${roundId}`).value;
+                r.expectedDate = newDateStr;
+                r.amountPaid = parseFloat(document.getElementById(`log-paid-${roundId}`).value) || 0;
+                r.won = document.getElementById(`log-won-${roundId}`).checked;
+                r.amountReceived = r.won ? (parseFloat(document.getElementById(`log-received-${roundId}`).value) || 0) : 0;
+                r.isLogged = true;
+                const baseDate = new Date(newDateStr);
+                for (let i = idx + 1; i < chit.rounds.length; i++) {
+                    if (!chit.rounds[i].isLogged) {
+                        let d = new Date(baseDate); d.setMonth(d.getMonth() + ((i - idx) * (chit.frequency || 1)));
+                        chit.rounds[i].expectedDate = d.toISOString().split('T')[0];
+                    }
+                }
+                window.editingRoundId = null;
+                savePortfolio();
+            }
+        };
+
+        window.savePendingDate = (e, chitId, roundId) => {
+            e.preventDefault();
+            const chit = window.appData.chits.find(c => c.id === chitId);
+            const idx = chit.rounds.findIndex(r => r.id === roundId);
+            if (idx !== -1) {
+                const newDateStr = document.getElementById(`pending-date-${roundId}`).value;
+                chit.rounds[idx].expectedDate = newDateStr;
+                const baseDate = new Date(newDateStr);
+                for (let i = idx + 1; i < chit.rounds.length; i++) {
+                    if (!chit.rounds[i].isLogged) {
+                        let d = new Date(baseDate); d.setMonth(d.getMonth() + ((i - idx) * (chit.frequency || 1)));
+                        chit.rounds[i].expectedDate = d.toISOString().split('T')[0];
+                    }
+                }
+                window.editingDateRoundId = null;
+                savePortfolio();
+            }
+        };
+
+        window.clearRoundDetails = (chitId, roundId) => {
+            window.showModal("Clear Data", "Revert this round to pending?", true, () => {
+                const r = window.appData.chits.find(c => c.id === chitId)?.rounds.find(x => x.id === roundId);
+                if (r) { r.amountPaid = 0; r.won = false; r.amountReceived = 0; r.isLogged = false; window.editingRoundId = null; savePortfolio(); }
+            });
+        };
+
+        // --- IMPORT / EXPORT ---
+        window.importData = (event) => {
+            const file = event.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (imported && Array.isArray(imported.chits)) {
+                        window.showModal("Import Backup", "This overwrites your cloud portfolio. Continue?", true, () => { window.appData = imported; savePortfolio(); });
+                    }
+                } catch (err) { window.showModal("Error", "Invalid JSON file."); }
+            };
+            reader.readAsText(file); event.target.value = '';
+        };
+        window.exportData = () => {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(window.appData, null, 2));
+            const a = document.createElement('a'); a.href = dataStr; a.download = `Portfolio_Backup_${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(a); a.click(); a.remove();
+        };
+        function generateCSVString() {
+            if (window.appData.chits.length === 0) return null;
+            let csv = "Portfolio,Status,Base Price,Total Rounds,Round Number,Scheduled Date,Amount Expected,Amount Paid,Commission Earned,Won Bid?,Amount Received\n";
+            window.appData.chits.forEach(c => {
+                const per = c.basePrice / (c.totalRounds || 1);
+                c.rounds.forEach(r => { csv += `"${c.name}",${c.status},${c.basePrice},${c.totalRounds},${r.roundNumber},${r.expectedDate},${per},${r.isLogged ? r.amountPaid : 0},${r.isLogged ? (per - r.amountPaid) : 0},${r.won ? "Yes" : "No"},${r.isLogged ? (r.amountReceived || 0) : 0}\n`; });
+            });
+            return csv;
+        }
+        window.exportCSV = () => {
+            const csv = generateCSVString(); if (!csv) { window.showModal("Empty", "No data to export."); return; }
+            const a = document.createElement("a"); a.href = encodeURI("data:text/csv;charset=utf-8," + csv); a.download = `Portfolio_${new Date().toISOString().split('T')[0]}.csv`;
+            document.body.appendChild(a); a.click(); a.remove();
+        };
+        window.copyForGoogleSheets = () => {
+            const csv = generateCSVString(); if (!csv) { window.showModal("Empty", "No data to copy."); return; }
+            navigator.clipboard.writeText(csv.replace(/,/g, '\t')).then(() => window.showModal("Copied!", "Open Google Sheets and press Paste (Ctrl+V)."));
+        };
+        window.shareCSV = async () => {
+            const csv = generateCSVString(); if (!csv) { window.showModal("Empty", "No data to share."); return; }
+            const file = new File([new Blob([csv], { type: 'text/csv' })], `Portfolio_${new Date().toISOString().split('T')[0]}.csv`, { type: 'text/csv' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                try { await navigator.share({ files: [file], title: 'Chit Fund Report' }); } catch (e) {}
+            } else { window.exportCSV(); }
+        };
+
+        function renderApp() {
+            let totalBase = 0, totalExpectedBase = 0, totalPaid = 0, totalClaimed = 0, activeCount = 0;
+            window.appData.chits.forEach(chit => {
+                totalBase += chit.basePrice; if (chit.status === 'Active') activeCount++;
+                const per = chit.basePrice / (chit.totalRounds || 1);
+                chit.rounds.forEach(r => { if (r.isLogged) { totalExpectedBase += per; totalPaid += r.amountPaid; totalClaimed += r.amountReceived; } });
+            });
+            const totalDiff = totalExpectedBase - totalPaid;
+            document.getElementById('dash-value').innerText = window.formatMoney(totalBase);
+            document.getElementById('dash-paid').innerText = window.formatMoney(totalPaid);
+            document.getElementById('dash-claimed').innerText = window.formatMoney(totalClaimed);
+            const diffEl = document.getElementById('dash-profit');
+            diffEl.innerText = window.formatMoney(totalDiff);
+            diffEl.className = `text-3xl font-bold mt-2 ${totalDiff > 0 ? 'text-green-600' : (totalDiff < 0 ? 'text-red-500' : 'text-indigo-600')}`;
+            document.getElementById('active-badge').innerText = `${activeCount} Active Chits`;
+
+            const activeChits = window.appData.chits.filter(c => c.status === 'Active');
+            const upContainer = document.getElementById('upcoming-container');
+            if (activeChits.length === 0) {
+                upContainer.innerHTML = `<div class="bg-gray-50 border rounded-xl p-4 text-center text-sm text-gray-500 w-full">No active chits.</div>`;
+            } else {
+                const upcoming = activeChits.map(c => {
+                    const next = c.rounds.find(r => !r.isLogged);
+                    return next ? { chitId: c.id, name: c.name, nextDateObj: new Date(next.expectedDate), expectedAmount: c.basePrice / (c.totalRounds || 1), isOverdue: new Date(next.expectedDate) < new Date(), roundNumber: next.roundNumber } : null;
+                }).filter(Boolean).sort((a, b) => a.nextDateObj - b.nextDateObj);
+                upContainer.innerHTML = upcoming.length === 0
+                    ? `<div class="bg-green-50 border border-green-200 rounded-xl p-4 text-center text-sm text-green-700 font-bold w-full">All fully logged!</div>`
+                    : upcoming.map(i => `<div class="${i.isOverdue ? 'bg-red-50 border-red-200' : 'bg-white border-gray-200'} rounded-xl border p-4 cursor-pointer min-w-[210px]" onclick="window.toggleExpand('${i.chitId}')"><div class="flex justify-between items-start mb-2"><h4 class="font-bold text-gray-900 text-sm truncate pr-2">${i.name}</h4><span class="text-[10px] bg-indigo-100 text-indigo-800 font-bold px-2 py-0.5 rounded">Rnd ${i.roundNumber}</span></div><p class="text-lg font-bold ${i.isOverdue ? 'text-red-600' : 'text-gray-900'}">${window.formatShortDate(i.nextDateObj)}</p><p class="text-xs text-gray-500 mt-1">Expected: <strong>${window.formatMoney(i.expectedAmount)}</strong></p></div>`).join('');
+            }
+
+            const projContainer = document.getElementById('monthly-projection-container');
+            const monthlyTotals = {}; const today = new Date(); const curYM = today.getFullYear() * 12 + today.getMonth();
+            activeChits.forEach(c => {
+                const per = c.basePrice / (c.totalRounds || 1);
+                c.rounds.filter(r => !r.isLogged).forEach(r => {
+                    const d = new Date(r.expectedDate); let y = d.getFullYear(), m = d.getMonth();
+                    if ((y * 12 + m) < curYM) { y = today.getFullYear(); m = today.getMonth(); }
+                    const key = `${y}-${String(m + 1).padStart(2, '0')}`;
+                    if (!monthlyTotals[key]) monthlyTotals[key] = { total: 0, dateObj: new Date(y, m, 1), count: 0 };
+                    monthlyTotals[key].total += per; monthlyTotals[key].count++;
+                });
+            });
+            const projArr = Object.values(monthlyTotals).sort((a, b) => a.dateObj - b.dateObj).slice(0, 4);
+            projContainer.innerHTML = projArr.length === 0
+                ? `<div class="bg-gray-50 border rounded-xl p-4 text-center text-sm text-gray-500 w-full">No projections.</div>`
+                : projArr.map((item, idx) => `<div class="${idx === 0 ? 'bg-indigo-600 text-white' : 'bg-indigo-50 border border-indigo-100 text-indigo-900'} rounded-xl p-4 text-center min-w-[155px]"><p class="text-[10px] font-bold uppercase mb-1 ${idx === 0 ? 'text-indigo-200' : 'text-indigo-500'}">${idx === 0 ? 'Current Month' : item.dateObj.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</p><h4 class="text-xl font-bold">${window.formatMoney(item.total)}</h4><p class="text-[11px] mt-1">${item.count} expected</p></div>`).join('');
+
+            const chitsContainer = document.getElementById('chits-container'), emptyState = document.getElementById('empty-state');
+            if (window.appData.chits.length === 0) { chitsContainer.innerHTML = ''; emptyState.classList.remove('hidden'); return; }
+            emptyState.classList.add('hidden');
+
+            chitsContainer.innerHTML = [...window.appData.chits].sort((a, b) => (a.status === 'Active' ? -1 : 1)).map(chit => {
+                const per = chit.basePrice / (chit.totalRounds || 1);
+                let paid = 0, expSoFar = 0;
+                chit.rounds.forEach(r => { if (r.isLogged) { paid += r.amountPaid; expSoFar += per; } });
+                const diff = expSoFar - paid;
+                const isExpanded = window.expandedChits.has(chit.id);
+                const isActive = chit.status === 'Active';
+
+                const rowsHTML = chit.rounds.map(r => {
+                    const comm = per - r.amountPaid;
+                    if (window.editingRoundId === r.id) {
+                        return `<tr class="bg-indigo-50 border-b"><td colspan="7" class="p-4"><form onsubmit="window.saveRoundDetails(event, '${chit.id}', '${r.id}')" class="flex flex-wrap items-end gap-3"><div class="text-sm font-bold text-indigo-900 mr-2">Rnd ${r.roundNumber}</div><div><label class="block text-[10px] font-bold uppercase text-gray-500">Date</label><input type="date" id="log-date-${r.id}" value="${r.expectedDate}" required class="border rounded p-2 text-sm"></div><div><label class="block text-[10px] font-bold uppercase text-gray-500">Amount Paid</label><input type="number" id="log-paid-${r.id}" value="${r.isLogged ? r.amountPaid : ''}" required min="0" class="border rounded p-2 text-sm w-36"></div><label class="flex items-center gap-2 pb-2"><input type="checkbox" id="log-won-${r.id}" ${r.won ? 'checked' : ''} onchange="document.getElementById('log-rec-wrap-${r.id}').classList.toggle('hidden', !this.checked)" class="w-4 h-4"><span class="text-sm font-bold">Won?</span></label><div id="log-rec-wrap-${r.id}" class="${r.won ? '' : 'hidden'}"><label class="block text-[10px] font-bold uppercase text-purple-700">Received</label><input type="number" id="log-received-${r.id}" value="${r.amountReceived || ''}" min="0" class="border border-purple-300 rounded p-2 text-sm w-36"></div><div class="flex gap-2 ml-auto"><button type="button" onclick="window.setEditingRound(null)" class="px-3 py-2 text-xs font-bold bg-white border rounded">Cancel</button><button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded">Save</button></div></form></td></tr>`;
+                    }
+                    if (window.editingDateRoundId === r.id) {
+                        return `<tr class="bg-gray-50 border-b"><td colspan="7" class="p-4"><form onsubmit="window.savePendingDate(event, '${chit.id}', '${r.id}')" class="flex gap-3 items-center"><span class="text-sm font-bold">Rnd ${r.roundNumber}</span><input type="date" id="pending-date-${r.id}" value="${r.expectedDate}" required class="border rounded p-2 text-sm"><button type="button" onclick="window.setEditingDateRound(null)" class="px-3 py-2 text-xs font-bold bg-white border rounded">Cancel</button><button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded">Save Date</button></form></td></tr>`;
+                    }
+                    if (r.isLogged) {
+                        return `<tr class="border-b border-gray-100 hover:bg-gray-50/50"><td class="py-3.5 px-3 text-sm">Rnd ${r.roundNumber}: ${window.formatShortDate(r.expectedDate)}</td><td class="py-3.5 px-3 text-right text-sm text-gray-500">${window.formatMoney(per)}</td><td class="py-3.5 px-3 text-right text-sm font-bold">${window.formatMoney(r.amountPaid)}</td><td class="py-3.5 px-3 text-right text-sm font-bold ${comm >= 0 ? 'text-green-600' : 'text-red-500'}">${window.formatMoney(comm)}</td><td class="py-3.5 px-3 text-center">${r.won ? '<span class="bg-purple-100 text-purple-700 px-2 py-0.5 rounded text-[10px] font-bold">YES</span>' : '-'}</td><td class="py-3.5 px-3 text-right text-sm font-bold text-purple-600">${r.won ? window.formatMoney(r.amountReceived) : '-'}</td><td class="py-3.5 px-3 text-right"><button onclick="window.setEditingRound('${r.id}')" class="text-indigo-700 border border-indigo-200 bg-indigo-50 px-2.5 py-1 rounded text-[10px] font-bold uppercase mr-1">Edit</button><button onclick="window.clearRoundDetails('${chit.id}', '${r.id}')" class="text-red-600 border border-red-200 bg-red-50 px-2.5 py-1 rounded text-[10px] font-bold uppercase">Clear</button></td></tr>`;
+                    }
+                    return `<tr class="border-b border-dashed border-gray-200 bg-gray-50/30"><td class="py-3.5 px-3 text-sm text-gray-400">Rnd ${r.roundNumber}: ${window.formatShortDate(r.expectedDate)}</td><td class="py-3.5 px-3 text-right text-sm text-gray-400">${window.formatMoney(per)}</td><td colspan="4" class="py-3.5 px-3 text-center text-xs text-gray-400 italic">Pending...</td><td class="py-3.5 px-3 text-right"><button onclick="window.setEditingDateRound('${r.id}')" class="text-gray-500 hover:text-indigo-600 text-[10px] font-bold uppercase mr-2">Edit Date</button><button onclick="window.setEditingRound('${r.id}')" class="bg-indigo-100 text-indigo-700 px-3 py-1 rounded text-[10px] font-bold uppercase">Log</button></td></tr>`;
+                }).join('');
+
+                return `
+                    <div class="bg-white rounded-2xl shadow-sm border ${isActive ? 'border-indigo-100' : 'border-gray-200'} overflow-hidden">
+                        <div onclick="window.toggleExpand('${chit.id}')" class="p-6 flex flex-col md:flex-row justify-between items-start md:items-center hover:bg-gray-50 cursor-pointer gap-4">
+                            <div>
+                                <div class="flex items-center gap-3 mb-1"><h4 class="text-xl font-bold text-gray-900">${chit.name}</h4><span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${isActive ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-600'}">${chit.status}</span></div>
+                                <div class="text-sm text-gray-500">Base: <strong>${window.formatMoney(chit.basePrice)}</strong> • ${chit.totalRounds} Rounds</div>
+                            </div>
+                            <div class="flex gap-8">
+                                <div class="text-right"><span class="text-[10px] text-gray-400 uppercase font-bold block">Paid / Expected</span><span class="text-lg font-bold text-blue-600">${window.formatMoney(paid)} <span class="text-xs text-gray-400">/ ${window.formatMoney(expSoFar)}</span></span></div>
+                                <div class="text-right"><span class="text-[10px] text-gray-400 uppercase font-bold block">Diff</span><span class="text-lg font-bold ${diff >= 0 ? 'text-green-600' : 'text-red-500'}">${window.formatMoney(diff)}</span></div>
+                            </div>
+                        </div>
+                        <div class="${isExpanded ? 'block' : 'hidden'} border-t border-gray-100">
+                            ${window.editingChitId === chit.id ? `<div class="bg-indigo-50/70 p-5 border-b"><form onsubmit="window.saveChitEdits(event, '${chit.id}')" class="flex flex-wrap items-end gap-4"><div class="flex-1"><label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">Name</label><input type="text" id="edit-name-${chit.id}" value="${chit.name}" required class="w-full border rounded-lg p-2 text-sm"></div><div class="flex-1"><label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">Base Price</label><input type="number" id="edit-base-${chit.id}" value="${chit.basePrice}" required class="w-full border rounded-lg p-2 text-sm"></div><button type="submit" class="bg-indigo-600 text-white text-xs font-bold py-2.5 px-4 rounded-lg">Save</button><button type="button" onclick="window.toggleEditMode('${chit.id}')" class="text-xs font-bold text-gray-500 py-2.5 px-2">Cancel</button></form></div>` : ''}
+                            <div class="p-4 overflow-x-auto"><table class="w-full text-left border-collapse min-w-[780px]"><thead><tr class="text-[10px] text-gray-400 uppercase border-b"><th class="pb-2 px-3">Date</th><th class="pb-2 px-3 text-right">Expected</th><th class="pb-2 px-3 text-right">Paid</th><th class="pb-2 px-3 text-right">Commission</th><th class="pb-2 px-3 text-center">Won?</th><th class="pb-2 px-3 text-right">Received</th><th class="pb-2 px-3"></th></tr></thead><tbody>${rowsHTML}</tbody></table></div>
+                            <div class="bg-gray-50 px-6 py-4 flex justify-between items-center border-t">
+                                <div><button onclick="window.deleteChit('${chit.id}', event)" class="text-[10px] text-gray-400 hover:text-red-600 font-bold uppercase mr-4">Delete</button><button onclick="window.toggleEditMode('${chit.id}', event)" class="text-[10px] font-bold uppercase text-indigo-700 hover:bg-indigo-100 px-3 py-1.5 rounded-lg">Edit Base</button></div>
+                                <button onclick="window.toggleStatus('${chit.id}', event)" class="text-[10px] font-bold uppercase px-4 py-2 rounded-lg ${isActive ? 'bg-white border border-gray-300 text-gray-700' : 'bg-green-600 text-white'}">${isActive ? 'Mark Closed' : 'Re-open'}</button>
+                            </div>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+    </script>
+</body>
+</html>

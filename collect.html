@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Round Collection — Chit Fund Tracker</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💰</text></svg>">
+    <meta name="theme-color" content="#059669">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f3f4f6; }
+        .fade-in { animation: fadeIn 0.25s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="text-gray-800 min-h-screen flex flex-col">
+
+    <!-- Toast Notification -->
+    <div id="toast-banner" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-gray-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-lg"></div>
+
+    <!-- Loading Screen -->
+    <div id="state-loading" class="flex-1 flex flex-col items-center justify-center p-6 text-center">
+        <div class="text-4xl mb-3 animate-bounce">🏦</div>
+        <p class="text-sm font-bold text-gray-600">Loading round collection sheet...</p>
+    </div>
+
+    <!-- Invalid / Closed Link Screen -->
+    <div id="state-closed" class="hidden flex-1 flex flex-col items-center justify-center p-6 text-center">
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-8 max-w-sm w-full">
+            <div class="text-4xl mb-3">🔒</div>
+            <h2 class="text-lg font-bold text-gray-900 mb-2">Link Closed or Invalid</h2>
+            <p id="closed-reason" class="text-sm text-gray-500">This round collection link has been closed or revoked by the organizer.</p>
+        </div>
+    </div>
+
+    <!-- Optional PIN Screen -->
+    <div id="state-pin" class="hidden flex-1 flex flex-col items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-7 max-w-sm w-full">
+            <div class="text-center mb-5">
+                <div class="text-3xl mb-2">🔐</div>
+                <h2 id="pin-group-title" class="text-lg font-bold text-gray-900">Enter Access PIN</h2>
+                <p class="text-xs text-gray-500 mt-1">Enter the 4-digit PIN shared by the organizer.</p>
+            </div>
+            <form onsubmit="verifyPin(event)" class="space-y-4">
+                <input type="password" id="pin-entry" maxlength="4" inputmode="numeric" required placeholder="••••" class="w-full border border-gray-300 rounded-xl p-3 text-center text-2xl tracking-[0.5em] font-bold outline-none focus:ring-2 focus:ring-emerald-500">
+                <p id="pin-error" class="hidden text-xs text-red-600 font-bold text-center">Incorrect PIN. Please try again.</p>
+                <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl text-sm shadow-sm">Unlock Collection Sheet</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Active Collector Screen -->
+    <div id="state-active" class="hidden flex-1 flex flex-col pb-16 fade-in">
+        <header class="bg-emerald-800 text-white px-4 py-5 shadow-md">
+            <div class="max-w-xl mx-auto">
+                <p id="col-company-name" class="text-[11px] uppercase tracking-wider font-bold text-emerald-200"></p>
+                <div class="flex justify-between items-start gap-3 mt-1">
+                    <div>
+                        <h1 id="col-group-round" class="text-xl font-bold tracking-tight"></h1>
+                        <p id="col-auction-date" class="text-xs text-emerald-100 mt-0.5"></p>
+                    </div>
+                    <span id="col-progress-pill" class="px-2.5 py-1 rounded-full bg-emerald-950/60 border border-emerald-600 text-xs font-bold whitespace-nowrap">0/0 Paid</span>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-xl mx-auto w-full px-4 mt-5 space-y-4">
+            <!-- Collector Name -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4">
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Your Name (Collector) *</label>
+                <input type="text" id="collector-name-input" oninput="saveCollectorName(this.value)" placeholder="Enter your name (e.g. Karthik)" class="w-full border border-gray-300 rounded-xl p-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500">
+                <p class="text-[11px] text-gray-400 mt-1">Entries are sent directly to the organizer for approval.</p>
+            </div>
+
+            <!-- Search & Filter -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-3 space-y-2.5">
+                <input type="search" id="member-search" oninput="renderMembers()" placeholder="Search member name..." class="w-full border border-gray-300 rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500">
+                <div class="grid grid-cols-3 gap-1.5 text-xs font-bold">
+                    <button type="button" onclick="setFilter('all')" id="flt-all" class="py-1.5 rounded-lg bg-emerald-600 text-white">All</button>
+                    <button type="button" onclick="setFilter('unpaid')" id="flt-unpaid" class="py-1.5 rounded-lg bg-gray-100 text-gray-600">Unpaid</button>
+                    <button type="button" onclick="setFilter('submitted')" id="flt-submitted" class="py-1.5 rounded-lg bg-gray-100 text-gray-600">Submitted / Paid</button>
+                </div>
+            </div>
+
+            <!-- Member List -->
+            <div id="members-container" class="space-y-2.5"></div>
+        </main>
+    </div>
+
+    <script>
+        const myFirebaseConfig = {
+            apiKey: "AIzaSyDB9fqidvgimmzeR88Sck56yvC5l-pG0Ks",
+            authDomain: "chit-tracker-2k26.firebaseapp.com",
+            projectId: "chit-tracker-2k26",
+            storageBucket: "chit-tracker-2k26.firebasestorage.app",
+            messagingSenderId: "848988374395",
+            appId: "1:848988374395:web:55d0cbbba559baf7faa9de",
+            measurementId: "G-N046MFF6LZ"
+        };
+
+        if (!firebase.apps.length) {
+            firebase.initializeApp(myFirebaseConfig);
+        }
+        const db = firebase.firestore();
+
+        const params = new URLSearchParams(window.location.search);
+        const token = (params.get('token') || '').trim();
+
+        let linkData = null;
+        let mergedMembers = [];
+        let activeFilter = 'all';
+        let openMemberId = null;
+
+        const formatMoney = (amt) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amt || 0);
+        const formatShortDate = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A';
+        const getTodayIso = () => {
+            const n = new Date();
+            return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+        };
+
+        function showToast(msg) {
+            const el = document.getElementById('toast-banner');
+            el.innerText = msg;
+            el.classList.remove('hidden');
+            setTimeout(() => el.classList.add('hidden'), 3000);
+        }
+
+        function saveCollectorName(val) {
+            localStorage.setItem('chit_collector_name', val);
+        }
+
+        async function init() {
+            if (!token) {
+                showClosed('No collector token found in the link.');
+                return;
+            }
+            try {
+                const docSnap = await db.collection('collectorLinks').doc(token).get();
+                if (!docSnap.exists) {
+                    showClosed('This collector link does not exist.');
+                    return;
+                }
+                linkData = docSnap.data();
+                if (!linkData.active) {
+                    showClosed('This round collection link has been closed or revoked by the organizer.');
+                    return;
+                }
+
+                // Load any pending submissions from subcollection so collector sees their own submissions even before Admin syncs
+                const subSnap = await db.collection('collectorLinks').doc(token).collection('submissions').get();
+                const subMap = {};
+                subSnap.docs.forEach(d => { subMap[d.id] = d.data(); });
+
+                mergedMembers = (linkData.members || []).map(m => {
+                    const sub = subMap[m.id];
+                    if (m.status === 'approved') return { ...m };
+                    if (sub && sub.status === 'pending') {
+                        return {
+                            ...m,
+                            status: 'pending',
+                            amountPaid: sub.amountPaid,
+                            paymentDate: sub.paymentDate,
+                            paymentType: sub.paymentType,
+                            receiptNumber: sub.receiptNumber || '',
+                            comments: sub.comments || '',
+                            submittedByName: sub.collectorName || ''
+                        };
+                    }
+                    return { ...m };
+                });
+
+                document.getElementById('state-loading').classList.add('hidden');
+                const unlocked = sessionStorage.getItem(`unlocked_${token}`) === 'true';
+                if (linkData.pin && !unlocked) {
+                    document.getElementById('pin-group-title').innerText = `${linkData.groupName} · Round ${linkData.roundNumber}`;
+                    document.getElementById('state-pin').classList.remove('hidden');
+                } else {
+                    showActiveSheet();
+                }
+            } catch (e) {
+                console.error(e);
+                showClosed('Unable to load collection sheet. Please check your internet connection.');
+            }
+        }
+
+        function showClosed(reason) {
+            document.getElementById('state-loading').classList.add('hidden');
+            document.getElementById('closed-reason').innerText = reason;
+            document.getElementById('state-closed').classList.remove('hidden');
+        }
+
+        function verifyPin(e) {
+            e.preventDefault();
+            const entered = document.getElementById('pin-entry').value.trim();
+            if (entered === String(linkData.pin)) {
+                sessionStorage.setItem(`unlocked_${token}`, 'true');
+                document.getElementById('state-pin').classList.add('hidden');
+                showActiveSheet();
+            } else {
+                document.getElementById('pin-error').classList.remove('hidden');
+            }
+        }
+
+        function showActiveSheet() {
+            document.getElementById('state-active').classList.remove('hidden');
+            document.getElementById('col-company-name').innerText = linkData.companyName || 'Chit Fund';
+            document.getElementById('col-group-round').innerText = `${linkData.groupName} · Round ${linkData.roundNumber}`;
+            document.getElementById('col-auction-date').innerText = `Auction Date: ${formatShortDate(linkData.auctionDate)}`;
+            const savedName = localStorage.getItem('chit_collector_name') || '';
+            document.getElementById('collector-name-input').value = savedName;
+            renderMembers();
+        }
+
+        function setFilter(f) {
+            activeFilter = f;
+            ['all', 'unpaid', 'submitted'].forEach(k => {
+                const btn = document.getElementById(`flt-${k}`);
+                btn.className = k === f
+                    ? 'py-1.5 rounded-lg bg-emerald-600 text-white'
+                    : 'py-1.5 rounded-lg bg-gray-100 text-gray-600';
+            });
+            renderMembers();
+        }
+
+        function toggleMember(memberId) {
+            openMemberId = openMemberId === memberId ? null : memberId;
+            renderMembers();
+        }
+
+        function renderMembers() {
+            const totalCount = mergedMembers.length;
+            const doneCount = mergedMembers.filter(m => m.status === 'approved' || m.status === 'pending').length;
+            document.getElementById('col-progress-pill').innerText = `${doneCount}/${totalCount} Logged`;
+
+            const query = (document.getElementById('member-search').value || '').trim().toLowerCase();
+            const filtered = mergedMembers.filter(m => {
+                const matchName = m.name.toLowerCase().includes(query);
+                const matchStatus = activeFilter === 'all'
+                    || (activeFilter === 'unpaid' && m.status === 'unpaid')
+                    || (activeFilter === 'submitted' && (m.status === 'pending' || m.status === 'approved'));
+                return matchName && matchStatus;
+            });
+
+            const container = document.getElementById('members-container');
+            if (filtered.length === 0) {
+                container.innerHTML = '<div class="bg-white rounded-2xl p-8 text-center text-sm text-gray-400 border">No matching members.</div>';
+                return;
+            }
+
+            const todayIso = getTodayIso();
+            container.innerHTML = filtered.map(m => {
+                const isApproved = m.status === 'approved';
+                const isPending = m.status === 'pending';
+                const isOpen = openMemberId === m.id && !isApproved;
+
+                const badge = isApproved
+                    ? '<span class="px-2.5 py-1 rounded-md text-[10px] font-bold uppercase bg-green-100 text-green-700">Approved</span>'
+                    : isPending
+                        ? '<span class="px-2.5 py-1 rounded-md text-[10px] font-bold uppercase bg-amber-100 text-amber-800">Submitted</span>'
+                        : '<span class="px-2.5 py-1 rounded-md text-[10px] font-bold uppercase bg-gray-100 text-gray-600">Unpaid</span>';
+
+                const cardBorder = isApproved
+                    ? 'border-green-200 bg-green-50/40'
+                    : isPending
+                        ? 'border-amber-200 bg-amber-50/30'
+                        : 'border-gray-200 bg-white';
+
+                return `
+                    <div class="rounded-2xl border ${cardBorder} shadow-sm overflow-hidden">
+                        <button type="button" ${isApproved ? 'disabled' : `onclick="toggleMember('${m.id}')"`} class="w-full p-4 flex items-center justify-between gap-3 text-left">
+                            <div>
+                                <p class="font-bold text-gray-900 text-[15px]">${m.name}</p>
+                                <p class="text-xs text-gray-500 mt-0.5">Due: <strong>${formatMoney(m.amountDue)}</strong>${(isPending || isApproved) && m.amountPaid != null ? ` · Entered: <strong>${formatMoney(m.amountPaid)}</strong>` : ''}</p>
+                                ${isPending && m.submittedByName ? `<p class="text-[11px] text-amber-700 mt-0.5">Submitted by ${m.submittedByName} (awaiting approval)</p>` : ''}
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                ${badge}
+                                ${!isApproved ? `<span class="text-gray-400 font-bold text-sm">${isOpen ? '−' : '＋'}</span>` : ''}
+                            </div>
+                        </button>
+                        ${isOpen ? `
+                            <form onsubmit="submitMemberPayment(event, '${m.id}')" class="border-t border-gray-100 p-4 bg-gray-50 space-y-3">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">Amount Paid (₹) *</label>
+                                        <input type="number" id="amt-${m.id}" min="0" step="0.01" required value="${m.amountPaid ?? m.amountDue}" class="w-full border border-gray-300 rounded-xl p-2.5 text-sm bg-white">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">Payment Date *</label>
+                                        <input type="date" id="dt-${m.id}" required value="${m.paymentDate || todayIso}" class="w-full border border-gray-300 rounded-xl p-2.5 text-sm bg-white">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">Payment Type *</label>
+                                        <select id="tp-${m.id}" required class="w-full border border-gray-300 rounded-xl p-2.5 text-sm bg-white">
+                                            <option value="">Select type</option>
+                                            ${['Cash', 'UPI', 'Bank Transfer', 'Cheque', 'Other'].map(t => `<option value="${t}" ${m.paymentType === t ? 'selected' : ''}>${t}</option>`).join('')}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">Receipt / Ref #</label>
+                                        <input type="text" id="rc-${m.id}" value="${m.receiptNumber || ''}" placeholder="Optional" class="w-full border border-gray-300 rounded-xl p-2.5 text-sm bg-white">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">Comments</label>
+                                    <input type="text" id="cm-${m.id}" value="${m.comments || ''}" placeholder="Optional note" class="w-full border border-gray-300 rounded-xl p-2.5 text-sm bg-white">
+                                </div>
+                                <button type="submit" id="sub-btn-${m.id}" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl text-sm shadow-sm">
+                                    ${isPending ? 'Update Submitted Entry' : 'Submit Collection'}
+                                </button>
+                            </form>
+                        ` : ''}
+                    </div>`;
+            }).join('');
+        }
+
+        async function submitMemberPayment(e, memberId) {
+            e.preventDefault();
+            const collectorName = (document.getElementById('collector-name-input').value || '').trim();
+            if (!collectorName) {
+                alert('Please enter your name in "Your Name (Collector)" at the top first.');
+                document.getElementById('collector-name-input').focus();
+                return;
+            }
+            const amountPaid = Number(document.getElementById(`amt-${memberId}`).value);
+            const paymentDate = document.getElementById(`dt-${memberId}`).value;
+            const paymentType = document.getElementById(`tp-${memberId}`).value;
+            const receiptNumber = document.getElementById(`rc-${memberId}`).value.trim();
+            const comments = document.getElementById(`cm-${memberId}`).value.trim();
+
+            if (!paymentType) {
+                alert('Please select a payment type.');
+                document.getElementById(`tp-${memberId}`).focus();
+                return;
+            }
+
+            const btn = document.getElementById(`sub-btn-${memberId}`);
+            btn.disabled = true;
+            btn.innerText = 'Submitting...';
+
+            try {
+                const payload = {
+                    memberId,
+                    collectorName,
+                    amountPaid,
+                    paymentDate,
+                    paymentType,
+                    receiptNumber,
+                    comments,
+                    status: 'pending',
+                    submittedAt: new Date().toISOString()
+                };
+                await db.collection('collectorLinks').doc(token).collection('submissions').doc(memberId).set(payload);
+
+                const idx = mergedMembers.findIndex(x => x.id === memberId);
+                if (idx !== -1) {
+                    mergedMembers[idx] = {
+                        ...mergedMembers[idx],
+                        status: 'pending',
+                        amountPaid,
+                        paymentDate,
+                        paymentType,
+                        receiptNumber,
+                        comments,
+                        submittedByName: collectorName
+                    };
+                }
+                openMemberId = null;
+                renderMembers();
+                showToast(`✅ Saved ${mergedMembers[idx]?.name || 'member'} — sent for approval`);
+            } catch (err) {
+                console.error(err);
+                alert('Submission failed. This link may have been closed by the organizer.');
+                btn.disabled = false;
+                btn.innerText = 'Submit Collection';
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
